@@ -1,0 +1,20 @@
+雀研室 · Mortal v4
+
+遊玩時請用瀏覽器打開 riichi-studio.html。
+Mortal 的局面編碼、模型權重及 WebAssembly 推論環境已內嵌。
+
+Mortal-S42 v4 ONNX weights
+https://huggingface.co/xzhe121/Mortal-S42-onnx
+Original checkpoint: https://huggingface.co/haor/Mortal-S42
+ONNX SHA-256: 30381bf21389e2d25d3edf48fed11bf772336ef3daeee67d1bdae7fb9dd30cb4
+
+The included encoder-source directory contains the corresponding Rust
+source for the browser encoder, with the upstream Python bindings
+removed and a WebAssembly interface added. It is based on Mortal commit
+0cff2b52982be5b1163aa9a62fb01f03ce91e0d2.
+Rebuild with Rust's wasm32-unknown-unknown target and:
+RUSTFLAGS="-Clink-arg=-zstack-size=4194304" cargo build --release --target wasm32-unknown-unknown
+
+ONNX Runtime Web 1.22.0
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+The accompanying notices apply to the embedded ONNX Runtime code.
