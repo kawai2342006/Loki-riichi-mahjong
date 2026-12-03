@@ -1196,6 +1196,55 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .moon-enabled .ron-notice { border-color: #987858; background: #3c302b; color: #ffe0b1; }
 .river .tile.matches-pick { background: linear-gradient(145deg, #dff6ff, #9fd8f5); }
+#discard-preview[hidden] { display: none; }
+.discard-preview {
+  position: fixed;
+  z-index: 8;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid #779ab9;
+  border-radius: 9px;
+  background: #14273a;
+  color: #f1f5fb;
+  box-shadow: 0 5px 18px #080f1ca8;
+  pointer-events: none;
+}
+.wait-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: .83rem; }
+.wait-furiten { color: #ff7777; font-weight: 800; }
+.wait-caption { margin-top: 5px; font-size: .7rem; color: #c4d8ee; }
+.wait-chips { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: 3px; }
+.wait-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 1px solid #3b516b;
+  border-radius: 4px;
+  background: #233a51;
+  font-size: .65rem;
+  white-space: nowrap;
+}
+.wait-chip .tile { --tw: 15px; }
+.wait-chip small { color: #bed6e9; font-size: .57rem; }
+.wait-chip small.wait-furiten { color: #ff7777; }
+.hand-tile[data-preview-furiten]::after {
+  content: "振聽";
+  position: absolute;
+  z-index: 3;
+  bottom: 6px;
+  right: 2px;
+  padding: 2px 3px;
+  border-radius: 3px;
+  background: #442334;
+  color: #ff8d96;
+  font: 800 .58rem/1 var(--sans);
+  pointer-events: none;
+}
+.wait-chip.exhausted { opacity: .62; }
+.wait-examples { display: grid; gap: 2px; margin-top: 5px; font-size: .65rem; }
+.wait-route, .wait-note { margin: 0; }
+.wait-note { margin-top: 5px; font-size: .58rem; color: #bed0e3; }
 @container felt (max-width: 410px) {
   .moon-dora { top: 27px; padding: 4px 5px 5px; }
 }
@@ -1280,6 +1329,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <div id="coach" class="coach-box"></div>
   </section>
 </main>
+<div id="discard-preview" class="discard-preview" role="tooltip" hidden></div>
 <div id="modal-host"></div>
 <div id="announce" role="status" aria-live="polite" class="sr-only"></div>
 <div id="sprite-host" aria-hidden="true"></div>
@@ -12695,11 +12745,13 @@ let queue = Promise.resolve();
 
 async function loadModel(payload) {
   const glueUrl = URL.createObjectURL(new Blob([payload.glue], { type: "text/javascript" }));
+  const wasmUrl = URL.createObjectURL(new Blob([payload.wasm], { type: "application/wasm" }));
   try {
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
-    ort.env.wasm.wasmPaths = { mjs: glueUrl };
-    ort.env.wasm.wasmBinary = payload.wasm;
+    // A blob URL cannot be the base of a relative .wasm URL. Give the
+    // Emscripten loader both in-memory URLs so it never derives that path.
+    ort.env.wasm.wasmPaths = { mjs: glueUrl, wasm: wasmUrl };
     const [instance, model] = await Promise.all([
       WebAssembly.instantiate(payload.encoder),
       ort.InferenceSession.create(new Uint8Array(payload.model), { executionProviders: ["wasm"] })
@@ -12708,6 +12760,7 @@ async function loadModel(payload) {
     session = model;
   } finally {
     URL.revokeObjectURL(glueUrl);
+    URL.revokeObjectURL(wasmUrl);
   }
 }
 
@@ -12733,7 +12786,7 @@ async function evaluate(events, selectKan) {
 self.onmessage = ({ data }) => {
   if (data.init) {
     queue = loadModel(data.init).catch(error => {
-      self.postMessage({ startupError: error.message });
+      self.postMessage({ startupError: error?.message || String(error) });
     });
     return;
   }
@@ -12744,7 +12797,7 @@ self.onmessage = ({ data }) => {
       const kanQ = data.kan && Number.isFinite(q[42]) ? await evaluate(data.events, true) : null;
       self.postMessage({ id: data.id, q, kanQ });
     } catch (error) {
-      self.postMessage({ id: data.id, error: error.message });
+      self.postMessage({ id: data.id, error: error?.message || String(error) });
     }
   });
 };
@@ -13274,6 +13327,123 @@ const MJ = (() => {
   return {WINDS,NUM,HON,ORPHANS,type,red,key,name,outside,nextDora,counts,shanten,improvements,waits,layouts,scoring,round100,basicPoints,seat,indicators,context,completes,discardedWait,ron,visible};
 })();
 if(typeof module!=="undefined" && module.exports)module.exports=MJ;
+
+const StudioWaitPreview = (() => {
+  const { type, counts, shanten, improvements, waits, scoring, context } = MJ;
+  const tileCopies = kind => [kind * 4 + 1, kind * 4 + 2, kind * 4 + 3, kind * 4];
+
+  function visibleRemaining(state) {
+    const seen = new Set(MJ.indicators(state));
+    for (const player of state.ps) {
+      for (const discard of player.river) seen.add(discard.id);
+    }
+    return { seen, remaining: counts(seen).map(amount => Math.max(0, 4 - amount)) };
+  }
+
+  function ownTiles(player) {
+    return player.hand.concat(player.melds.flatMap(meld => meld.ids));
+  }
+
+  function furiten(player, types) {
+    if (player.river.some(discard => types.includes(type(discard.id)))) return "捨牌振聽";
+    if (player.lockFuri && types.length) return "立直後振聽";
+    if (player.temp && types.length) return "同巡振聽";
+    return "";
+  }
+
+  function tenpai(player, ronContext, remaining) {
+    const types = waits(player), owned = new Set(ownTiles(player));
+    const blocked = furiten(player, types);
+    const tiles = types.map(kind => {
+      const winning = tileCopies(kind).find(id => !owned.has(id));
+      return {
+        kind, left: remaining[kind],
+        yaku: winning !== undefined && Boolean(scoring(player, winning, ronContext))
+      };
+    });
+    const ronLeft = blocked ? 0 : tiles.reduce((sum, tile) => sum + (tile.yaku ? tile.left : 0), 0);
+    return { tiles, blocked, ronLeft, total: tiles.reduce((sum, tile) => sum + tile.left, 0) };
+  }
+
+  function projectAdvance(player, kind, seen, remaining, ronContext) {
+    const occupied = new Set(ownTiles(player));
+    const draw = tileCopies(kind).find(id => !occupied.has(id) && !seen.has(id));
+    if (draw === undefined) return [];
+    const withDraw = player.hand.concat(draw);
+    const c = counts(withDraw);
+    const visited = new Set(), routes = [];
+    for (const cut of withDraw) {
+      const discarded = type(cut);
+      if (visited.has(discarded)) continue;
+      visited.add(discarded);
+      c[discarded]--;
+      const isTenpai = shanten(c, player.melds.length) === 0;
+      c[discarded]++;
+      if (!isTenpai) continue;
+      const hand = afterDiscard({ ...player, hand: withDraw, temp: false }, cut);
+      routes.push({ draw: kind, discard: discarded, ...tenpai(hand, ronContext, remaining) });
+    }
+    return routes.sort((a, b) =>
+      b.ronLeft - a.ronLeft || Number(Boolean(a.blocked)) - Number(Boolean(b.blocked)) ||
+      b.total - a.total || a.discard - b.discard
+    );
+  }
+
+  function afterDiscard(player, id) {
+    return {
+      ...player, draw: null, ippatsu: false,
+      hand: player.hand.filter(tile => tile !== id),
+      river: player.river.concat({ id })
+    };
+  }
+
+  function project(state, id, reach) {
+    if (!state || state.phase !== "turn" || state.turn !== 0) return null;
+    const original = state.ps[0];
+    if (!original.hand.includes(id) || original.riichi && id !== original.draw ||
+        original.ban?.includes(type(id))) return null;
+    const player = afterDiscard(original, id);
+    if (reach && !player.riichi) player.riichi = 1;
+    const c = counts(player.hand), open = player.melds.length;
+    const s = shanten(c, open);
+    if (s !== 0 && s !== 1) return null;
+    const { seen, remaining } = visibleRemaining(state);
+    const ronContext = context(state, 0, false, {
+      last: false, first: false, rinshan: false, chankan: false, ura: []
+    });
+    if (s === 0) return { shanten: s, ...tenpai(player, ronContext, remaining) };
+
+    seen.add(id);
+    const own = counts(ownTiles(player));
+    const advances = improvements(c, open, s)
+      .filter(([kind]) => own[kind] < 4)
+      .map(([kind]) => ({ kind, left: remaining[kind] }));
+    const examples = [], waitKinds = new Map();
+    for (const { kind, left } of advances) {
+      if (!left) continue;
+      const routes = projectAdvance(player, kind, seen, remaining, ronContext);
+      if (!routes.length) continue;
+      examples.push(routes[0]);
+      for (const route of routes) {
+        for (const tile of route.tiles) {
+          const previous = waitKinds.get(tile.kind);
+          const ron = tile.yaku && !route.blocked;
+          waitKinds.set(tile.kind, {
+            kind: tile.kind, left: tile.left,
+            ron: Boolean(previous?.ron || ron),
+            furiten: Boolean(route.blocked && (!previous || previous.furiten))
+          });
+        }
+      }
+    }
+    return {
+      shanten: s, advances, examples,
+      projected: Array.from(waitKinds.values()).sort((a, b) => a.kind - b.kind)
+    };
+  }
+
+  return { project };
+})();
 
 const Coach = (() => {
   "use strict";
@@ -14122,11 +14292,12 @@ const StudioWin = (() => {
     if(v.legacy){d.modelState="legacy";return;}
     const rec=live()?record:v.rec;
     if(!rec || !v.state || !d.play && !d.claims.length)return;
+    for(const row of [...d.rank,...d.actions])row.score=null;
+    if(autoRiichiDiscard(d)!==null){d.modelState="forced";return;}
     const choices=modelChoices(v.state,d);
     d.modelChoices=choices;
     const index=live()?rec.steps.length:cursor.index-(rec.legacy?.length||0);
     d.modelState="loading";
-    for(const row of [...d.rank,...d.actions])row.score=null;
     MortalRuntime.request(rec,index,choices).then(ratings=>{
       d.modelState=ratings.length?"ready":"unavailable";
       if(ratings.length){
@@ -14150,13 +14321,15 @@ const StudioWin = (() => {
         d.actions.sort((a,b)=>order(a.modelQ,b.modelQ));
       }
       if(decisionCache===d)paintModel(v,d);
-    }).catch(()=>{
+    }).catch(error=>{
       d.modelState="failed";
+      console.warn("Mortal 分析失敗",error);
       if(decisionCache===d)paintModel(v,d);
     });
   }
 
   function modelMessage(d){
+    if(d.modelState==="forced")return "已立直，這巡自動摸切。";
     if(d.modelState==="loading")return "Mortal v4 分析中…";
     if(d.modelState==="unavailable")return "這個局面缺少 Mortal 可用的牌譜資料。";
     return "Mortal 未能完成分析。";
@@ -14509,7 +14682,7 @@ const StudioWin = (() => {
     const pick=tileSelection();
     if(!live())hint=actual!==null?"「我」標示你當時打出的牌。":v.legacy?"這是舊版保留的出牌前局面。":"可透過牌譜逐步查看四家的出牌及鳴牌。";
     else if(canPlay){
-      hint=reachPick?"請選擇打出後仍維持聽牌的牌。":p.riichi?"已立直。請打出本巡摸入的牌。":"鼠標移到手牌即選取，單擊打出。觸控可點兩次。";
+      hint=reachPick?"請選擇打出後仍維持聽牌的牌。":p.riichi?(autoRiichiDiscard(d)!==null?"已立直，這巡會自動摸切。":"已立直。請選擇可用動作，或打出摸入的牌。"):"鼠標移到手牌即選取，單擊打出。觸控可點兩次。";
       actions+=button("commit",(reachPick?"立直 · ":"")+"打出"+(pick===null?"":" "+name(key(pick))),"btn small primary commit",off(pick===null));
     }else if(queuedReply)hint="已選擇 · 等候電腦回應";
     else if(d.claims.length)hint="請在上方選擇動作。";
@@ -14618,12 +14791,23 @@ const StudioWin = (() => {
     document.documentElement.style.setProperty("--ui-scale",data.prefs.zoom/100);
     document.documentElement.style.setProperty("--dora-offset",-(Date.now()%3600)+"ms");
     side();heading(v);reviewBar(v);table(v,wait);front(v,d);hand(v,d);coaching(v,d);
-    schedule(wait);
+    updateDiscardTooltip(v,d);
+    schedule(wait,d);
   }
-  function schedule(wait){
-    if(modal || !live() || !wait)return;
-    wait.started=performance.now();
-    timer=setTimeout(()=>commitWait(wait),Math.max(0,botDelay(wait)-wait.elapsed));
+  function schedule(wait,d){
+    if(modal || !live())return;
+    if(wait){
+      wait.started=performance.now();
+      timer=setTimeout(()=>commitWait(wait),Math.max(0,botDelay(wait)-wait.elapsed));
+      return;
+    }
+    const id=autoRiichiDiscard(d);
+    if(id===null)return;
+    const state=r,turnStamp=r.ts;
+    timer=setTimeout(()=>{
+      if(modal || r!==state || r.ts!==turnStamp || autoRiichiDiscard(decision())!==id)return;
+      play(id);
+    },280);
   }
   function commitWait(wait){
     if(botWait!==wait)return;
@@ -14738,7 +14922,7 @@ const StudioWin = (() => {
     if(which==="result" && currentQuiz()){
       which=record.quizReveal===(record.quizAnswered??0)?"win-answer":"win-quiz";
     }
-    modal=which;pauseSchedule();
+    modal=which;pauseSchedule();closeDiscardTooltip();
     if(which==="settings"){draft={...data.prefs,mode:r.mode,styles:r.styles.slice()};confirmReset=false;}
     if(which==="compare"){
       const picked=pickedTile(view())??tileSelection();
@@ -14995,6 +15179,86 @@ const StudioWin = (() => {
     }else if(changedStyles)r.styles=draft.styles.slice();
     invalidate();save();closeModal();
   }
+  function autoRiichiDiscard(d){
+    const p=r.ps[0];
+    if(!live() || !d.play || !p.riichi || p.draw===null ||
+        d.own.some(action=>action.kind==="tsumo" || action.kind==="ankan"))return null;
+    return p.draw;
+  }
+
+  const discardTooltip=$("#discard-preview");
+  let previewAnchor=null;
+  function positionDiscardTooltip(){
+    if(discardTooltip.hidden || !previewAnchor?.isConnected)return;
+    const {left,top,width}=previewAnchor.querySelector(".tile").getBoundingClientRect();
+    const bounds=discardTooltip.getBoundingClientRect();
+    const edge=document.documentElement.clientWidth || window.innerWidth;
+    const x=Math.min(edge-bounds.width-8,Math.max(8,left+width/2-bounds.width/2));
+    discardTooltip.style.left=Math.max(8,x)+"px";
+    discardTooltip.style.top=Math.max(8,top-bounds.height-10)+"px";
+  }
+  function closeDiscardTooltip(){
+    discardTooltip.hidden=true;
+    if(previewAnchor){
+      previewAnchor.removeAttribute("aria-describedby");
+      previewAnchor.removeAttribute("data-preview-furiten");
+      if(previewAnchor.dataset.tileTitle){
+        previewAnchor.title=previewAnchor.dataset.tileTitle;
+        delete previewAnchor.dataset.tileTitle;
+      }
+    }
+    previewAnchor=null;
+  }
+  function updateDiscardTooltip(v,d){
+    const id=tileSelection();
+    if(id===null || modal || winCeremonyTimer || !d.play){
+      closeDiscardTooltip();return;
+    }
+    const anchor=$('.hand-tile[data-id="'+id+'"]:not(:disabled)');
+    if(!anchor){closeDiscardTooltip();return;}
+    const reach=reachPick && d.reach.includes(id);
+    const memo=d.waitPreviews??(d.waitPreviews=new Map());
+    const cacheKey=id*2+Number(reach);
+    if(!memo.has(cacheKey))memo.set(cacheKey,StudioWaitPreview.project(v.state,id,reach));
+    const preview=memo.get(cacheKey);
+    if(!preview){closeDiscardTooltip();return;}
+
+    if(previewAnchor!==anchor)closeDiscardTooltip();
+    previewAnchor=anchor;
+    if(anchor.title){
+      anchor.dataset.tileTitle=anchor.title;
+      anchor.removeAttribute("title");
+    }
+    anchor.setAttribute("aria-describedby","discard-preview");
+    anchor.toggleAttribute("data-preview-furiten",preview.shanten===0 && Boolean(preview.blocked));
+
+    const chip=(item,tag="")=>'<span class="wait-chip'+(item.left===0?' exhausted':'')+'">'+
+      tile(item.kind)+"<span>餘 "+item.left+(tag?' <small'+(tag==="振聽"?' class="wait-furiten"':'')+'>'+tag+'</small>':'')+'</span></span>';
+    const block=message=>message?'<strong class="wait-furiten">'+message+'</strong>':"";
+    const heading='<div class="wait-title"><strong>打 '+name(key(id))+' 後'+(preview.shanten===0?'聽牌':'一向聽')+'</strong>'+
+      (preview.shanten===0?block(preview.blocked):"")+'</div>';
+    let content;
+    if(preview.shanten===0){
+      const label=preview.blocked?"和牌張（可自摸）":preview.tiles.some(item=>item.yaku)?"和牌張":"和牌張（榮和需有役）";
+      content='<div class="wait-caption">'+label+'</div><div class="wait-chips">'+
+        preview.tiles.map(item=>chip(item,item.left===0?"已出盡":item.yaku?(preview.blocked?"":"可榮和"):"榮和無役")).join("")+'</div>';
+    }else{
+      const examples=preview.examples.slice(0,3).map(route=>
+        '<p class="wait-route">摸 '+name(route.draw)+'，打 '+name(route.discard)+'，聽 '+
+        route.tiles.map(item=>name(item.kind)+' × '+item.left).join('、')+" "+block(route.blocked)+'</p>'
+      ).join("");
+      content='<div class="wait-caption">進張牌</div><div class="wait-chips">'+
+        preview.advances.map(item=>chip(item)).join("")+'</div>'+
+        (preview.projected.length?'<div class="wait-caption">進張再打牌後的聽牌</div><div class="wait-chips">'+
+          preview.projected.map(item=>chip(item,item.left===0?"已出盡":item.ron?"可榮和":item.furiten?"振聽":"")).join("")+
+          '</div><div class="wait-examples">'+examples+'</div>':"");
+    }
+    discardTooltip.innerHTML=heading+content+'<p class="wait-note">餘數只扣已打出的牌與已翻開的寶牌指示牌。</p>';
+    discardTooltip.hidden=false;
+    positionDiscardTooltip();
+  }
+  window.addEventListener("resize",positionDiscardTooltip);
+  window.addEventListener("scroll",positionDiscardTooltip,{passive:true});
   function paintSelection(){
     const target=tileSelection(),v=view();
     for(const button of $("#hand-panel").querySelectorAll(".hand-tile")){
@@ -15008,7 +15272,9 @@ const StudioWin = (() => {
       commit.textContent=(reachPick?"立直 · ":"")+"打出"+(target===null?"":" "+name(key(target)));
     }
     MoonStudio.highlight(target??pickedTile(v));
-    coaching(v,decision(v));
+    const d=decision(v);
+    updateDiscardTooltip(v,d);
+    coaching(v,d);
   }
   function selectTile(id){
     hovered=null;selected=id;paintSelection();
