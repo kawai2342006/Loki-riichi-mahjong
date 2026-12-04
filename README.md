@@ -38,6 +38,10 @@ README.md
 
 ## 用 GitHub 網頁更新
 
+桌面動作與攻守比較更新包有五個檔案。已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，一次拖入 `assets/`、`riichi-studio.html` 同 `README.md`。等 Pages 部署成功，再開雀研室。
+
+如果由舊單檔 HTML 版升級到資源拆分版，用以下步驟上傳完整更新包。
+
 1. 解壓更新包。在本機先將 `assets/studio/audio/` 暫時移到解壓後資料夾以外。
 2. 在 GitHub 儲存庫的根目錄按 **Add file → Upload files**，拖入解壓後的 `assets/` 和 `Mortal-notices/` 資料夾，提交新增資源與更新說明檔。原有 `assets/themes/` 繼續使用。
 3. 在 GitHub 開啟新建的 `assets/studio/`，再用 **Upload files** 拖入第 1 步移出的整個 `audio/` 資料夾。提交後確認有 `assets/studio/audio/`。
@@ -62,6 +66,7 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.04 · 桌面與攻守比較 | 書法動作放到牌桌右下方。攻守比較並排列出有效進張、剩餘枚數與放銃風險，並可展開查看 Mortal 評分換算。 |
 | 2026.12.04 | 對局動作改用雀研室書法牌。將雀研室的 CSS、JavaScript、圖片、字體、語音同 Mortal 拆到獨立目錄。HTML 由約 88 MB 降至約 25 KB。 |
 | 既有對局介面 | 最多五個動作分兩排顯示。懸停手牌時顯示進張、剩餘枚數與振聽。 |
 | 既有牌譜與分析 | 保留最近五場牌譜。按局、巡、步回顧，可自動播放。加入 Mortal 型對手、局後重做和攻守比較。 |

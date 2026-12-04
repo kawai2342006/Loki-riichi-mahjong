@@ -711,9 +711,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: #edf2e5; font-size: .81rem;
 }
 .detail-box p { margin: .19rem 0; }
-.detail-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 7px; margin-top: .5rem; }
-.eff-item { display: inline-flex; align-items: flex-end; gap: 2px; font: .66rem var(--mono); color: #455e4c; white-space: nowrap; }
-.eff-item .tile { --tw: 25px; }
 .ranklist { width: 100%; border-collapse: collapse; table-layout: auto; font-size: .73rem; text-align: right; }
 .ranklist td, .ranklist th { padding: .28rem .25rem; border-bottom: 1px solid #dce1d1; }
 .ranklist thead th { color: #587060; font-size: .65rem; font-weight: 700; white-space: nowrap; }
@@ -1256,20 +1253,51 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .review-answer { margin-top: .65rem; border: 1px solid #ccd8c6; padding: .7rem; border-radius: 9px; background: #f5f7ed; color: #24463a; }
 .review-answer h2 { font-size: .96rem; margin: 0 0 .36rem; }
 .review-answer > p { margin: .25rem 0; font-size: .75rem; }
-.attack-compare { margin: .55rem 0 .65rem; }
-.attack-compare h3 { margin: 0 0 .35rem; color: #2b6047; font-size: .8rem; }
-.tactics-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: .42rem; }
-.tactics-card { background: #fffdf6; border: 1px solid #c5d4bf; border-radius: 7px; padding: .5rem; min-width: 0; color: #264438; }
-.tactics-heading { display: flex; gap: .25rem .45rem; align-items: baseline; flex-wrap: wrap; font-size: .76rem; }
-.tactics-heading span { color: #526659; font-size: .66rem; }
-.tactics-heading .tile { --tw: 21px; align-self: center; }
-.tactics-heading strong { color: #38614a; margin-left: auto; white-space: nowrap; }
-.tactics-card dl { margin: .38rem 0 0; font-size: .71rem; }
-.tactics-card dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .35rem; padding: .18rem 0; border-top: 1px solid #e3e8df; }
-.tactics-card dt { color: #526659; }
-.tactics-card dd { margin: 0; text-align: right; }
-.tactics-card p { margin: .33rem 0 0; color: #6c5735; font-size: .67rem; }
-.tactics-card .tactics-risk { color: #9b342d; font-weight: 700; }
+.tactics-table {
+  width: 100%;
+  margin: .55rem 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  border: 1px solid #cbd8c5;
+  border-radius: 9px;
+  background: #fffdf6;
+  font-size: .77rem;
+  text-align: left;
+}
+.tactics-table th, .tactics-table td {
+  padding: .34rem clamp(.25rem,1.1vw,.69rem);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tactics-table tr > :first-child { width: 25%; color: #526659; font-size: .71rem; }
+.tactics-table thead td { border-radius: 8px 0 0 0; }
+.tactics-table thead th:last-child { border-radius: 0 8px 0 0; }
+.tactics-table thead > tr > * { background: #edf3e8; vertical-align: bottom; }
+.tactics-table tbody > tr > * { border-top: 1px solid #e0e9da; }
+.tactics-table tr > * + * { border-left: 1px solid #e0e9da; }
+.tactics-caption { display: block; color: #526659; font-weight: 400; font-size: .68rem; }
+.tactics-title { display: flex; align-items: center; gap: .25rem; margin: .15rem 0; }
+.tactics-title .tile { --tw: 21px; flex: none; }
+.tactics-table thead strong { color: #366143; font-size: .96rem; white-space: nowrap; }
+.tactics-table .tactics-risk { color: #9b342d; font-weight: 700; }
+.tactics-tiles { display: flex; flex-wrap: wrap; gap: 3px; margin-top: .22rem; }
+.tactics-tiles .eff-item {
+  display: inline-grid; justify-items: center; gap: 1px; min-width: 0;
+  padding: 2px 3px; border: 1px solid transparent; border-radius: 5px;
+  color: #455e4c; font: .64rem var(--mono);
+}
+.tactics-tiles .eff-item.differs { border-color: #a3c1a0; background: #e5f0df; }
+.tactics-tiles .tile { --tw: clamp(16px,3.8vw,25px); }
+.dialog p.tactics-insight {
+  border-inline-start: 3px solid #6e9770;
+  padding: .36rem .58rem;
+  background: #edf4e8;
+  color: #365543;
+}
+.tactics-insight strong { display: block; color: #294b38; }
+.dialog p.tactics-guide { margin-block: .23rem .54rem; font-size: .68rem; }
+.score-guide ul { padding-inline-start: 1.2rem; margin: .32rem 0; font-size: .73rem; }
 
 /* Battle and replay panels */
 .replay-banner { grid-template-columns: minmax(0,1fr) auto; }

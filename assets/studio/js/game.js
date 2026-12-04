@@ -1182,8 +1182,8 @@ const StudioWin = (() => {
   const isBotMeld=e=>e && e.i>0 && meldKinds.has(e.kind);
   const timedBotKinds=new Set(["chi","pon","daiminkan","declare-kan","tsumo"]);
   const botActionDelay=1000,reachEffectDuration=900;
-  const scoreScale="評分使用 Mortal-S42（v4）。每個局面按合法動作的最高及最低 Q 值換算。練習評分為標準化 Q 值的平均再平方乘 100。";
-  const scoreFactors="向聽、有效牌及放銃風險為雀研室的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
+  const scoreScale="評分使用 Mortal-S42（v4）。同一手的選擇中，最高 Q 值換算為 100 分，最低為 0 分，其餘按比例四捨五入。全部 Q 值相同時，各選擇均為 100 分。練習評分為標準化 Q 值的平均再平方乘 100。";
+  const scoreFactors="向聽、有效牌及放銃風險是雀研室另行計算的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
   function isTimedBotAction(event){
     if(event.winners)return event.winners.some(i=>i>0);
     return event.i>0 && (timedBotKinds.has(event.kind) || event.kind==="discard" && event.reach);
@@ -1305,7 +1305,7 @@ const StudioWin = (() => {
         const warning=button.querySelector(".danger-dot");
         button.setAttribute("aria-label",name(key(+button.dataset.id))+(rating?"，評分 "+rating.score:"")+(warning?"，銃牌":""));
       }
-      for(const move of $("#front-panel").querySelectorAll(".live-move[data-choices]")){
+      for(const move of $("#table-actions").querySelectorAll(".live-move[data-choices]")){
         const rating=battleRating(d,move.dataset.choices.split(" "));
         if(!rating)continue;
         move.querySelector(".action-score")?.remove();
@@ -1313,7 +1313,7 @@ const StudioWin = (() => {
         move.classList.toggle("recommended",rating.preferred);
         move.setAttribute("aria-label",move.dataset.label+"，評分 "+rating.score);
       }
-      for(const button of $("#front-panel").querySelectorAll(".action-card[data-choice]")){
+      for(const button of document.querySelectorAll("#table-actions .action-card[data-choice],#front-panel .action-card[data-choice]")){
         const choice=button.dataset.choice;
         const rating=d.ratings?.get(choice);
         if(!rating)continue;
@@ -1486,25 +1486,41 @@ const StudioWin = (() => {
     const row=discard??d.actions.find(row=>row.choice===choice);
     const title=kind==="tile"?"打 "+name(Number(tileKey)):
       kind==="reach" && discard?"立直，打 "+name(discard.k):kind?actionLabel(kind):"—";
-    return {kind,title,row,score:d.ratings?.get(choice)?.score??row?.score};
+    const rating=d.ratings?.get(choice);
+    return {kind,title,row,rating,score:rating?.score??row?.score};
   }
 
   function attackDefense(v,moves){
-    const cards=moves.map(([caption,{kind,title,row,score}])=>{
+    const columns=moves.map(([caption,{kind,title,row,score}],index)=>{
       const shape=row?.win?"和牌":Number.isFinite(row?.s)?Coach.shText(row.s):kind==="reach"?"聽牌":kind==="nine"?"流局":"—";
       const effective=Number.isFinite(row?.uke)?row.uke+" 枚":"—";
       const risk=Number.isFinite(row?.risk)?Coach.riskText(row):"—";
-      const safe=row?.safeAgainst?.map(i=>pos[i]+(v.state?.ps[i]?.riichi?'（立直）':''))??[];
-      const metrics=[['牌形',shape],['有效牌',effective],['放銃風險（估算）',risk],['對手現物',safe.join('、')||'—']];
-      const notes=[row?.furiten?'振聽':"",row?.bonusLost?'捨棄寶牌 × '+row.bonusLost:"",
+      const safe=row?.safeAgainst?.map(i=>pos[i]+(v.state?.ps[i]?.riichi?'（立直）':''));
+      const peer=moves[1-index]?.[1].row?.eff;
+      const tiles=(row?.eff??[]).map(([t,n])=>{
+        const differs=peer && !peer.some(([type,count])=>t===type && n===count);
+        return '<span class="eff-item'+(differs?' differs':'')+'" title="'+name(t)+'，餘 '+n+' 枚">'+
+          tile(t)+'<b>'+n+'</b></span>';
+      }).join('');
+      const ron=row?.furiten?"振聽，只可自摸":row?.s===0 && Number.isFinite(row.ronUke)?row.ronUke+" 枚可榮和（可立直時計入立直）":"";
+      const notes=[ron,row?.bonusLost?'捨棄寶牌 × '+row.bonusLost:"",
         (kind==="chi" || kind==="pon") && Number.isInteger(row?.next)?'以鳴牌後打 '+name(row.next)+' 為例':""].filter(Boolean);
       const face=(kind==="tile" || kind==="reach") && Number.isInteger(row?.id)?faceTile(row.id,v.snap.dora):"";
-      return '<article class="tactics-card"><div class="tactics-heading"><span>'+caption+'</span>'+face+'<b>'+title+'</b>'+
-        (Number.isFinite(score)?'<strong>'+score+' 分</strong>':"")+'</div><dl>'+
-        metrics.map(([term,value])=>'<div><dt>'+term+'</dt><dd'+(value==="高"?' class="tactics-risk"':'')+'>'+value+'</dd></div>').join("")+'</dl>'+
-        (notes.length?'<p>'+notes.join(' · ')+'</p>':'')+'</article>';
+      const heading='<th scope="col"><span class="tactics-caption">'+caption+'</span><span class="tactics-title">'+
+        face+'<b>'+title+'</b></span>'+(Number.isFinite(score)?'<strong>'+score+' 分</strong>':"")+'</th>';
+      return {heading,shape,risk,
+        effective:'<b>'+effective+'</b>'+(tiles?'<span class="tactics-tiles">'+tiles+'</span>':""),
+        future:Number.isFinite(row?.future)?row.future.toFixed(1)+" 枚":"—",
+        safe:safe?safe.join('、')||'暫無':'—',notes:notes.join(' · ')};
     });
-    return '<section class="attack-compare" aria-label="攻守比較"><h3>攻守比較</h3><div class="tactics-grid">'+cards.join("")+'</div></section>';
+    const metrics=[["shape","選擇後牌形"],["effective","有效進張"],["risk","放銃風險（估算）"],["safe","對邊家係現物"]];
+    if(columns.some(column=>column.future!=="—"))metrics.splice(2,0,["future","進張後平均和牌張"]);
+    if(columns.some(column=>column.notes))metrics.push(["notes","其他"]);
+    return '<table class="tactics-table" aria-label="比較牌形、進張及防守"><thead><tr><td></td>'+
+      columns.map(column=>column.heading).join("")+'</tr></thead><tbody>'+
+      metrics.map(([key,label])=>'<tr><th scope="row">'+label+'</th>'+columns.map(column=>
+        '<td'+(column[key]==="高"?' class="tactics-risk"':'')+'>'+(column[key]||"—")+'</td>').join("")+'</tr>').join("")+
+      '</tbody></table>';
   }
   const reviewQuestion=()=>reviewRedo!==null && reviewRedo.answer===null;
 
@@ -1774,7 +1790,8 @@ const StudioWin = (() => {
       ' data-choice="'+id+'"'+(index===null?"":' data-idx="'+index+'"')+off(opts.disabled)+
       ' aria-label="'+label+(preview?' '+row.tiles.map(x=>name(key(x))).join("、"):'')+(show?'，'+row.score+' 分':'')+'"');
   }
-  const liveMoveOrder=["pass","ron","tsumo","reach","kan","pon","chi","nine"];
+  const liveClaimOrder=["pass","pon","kan","ron","chi"];
+  const liveOwnOrder=["pass","tsumo","reach","kan","nine"];
   const moveLettering={ron:"和",kan:"杠"};
   const liveMoveSlots=["bottom-right","bottom-center","bottom-left","top-right","top-center"];
 
@@ -1794,7 +1811,7 @@ const StudioWin = (() => {
     if(!offered && d.reach.length)add({kind:"reach"},"reach");
     add({kind:"pass"},offered?"pass":"pass-turn");
 
-    const ordered=liveMoveOrder.filter(category=>groups.has(category));
+    const ordered=(offered?liveClaimOrder:liveOwnOrder).filter(category=>groups.has(category));
     const cards=ordered.map((category,index)=>{
       const members=groups.get(category),first=members[0],several=members.length>1;
       const label=category==="kan"?(several?"槓":actionLabel(first.action.kind)):
@@ -1810,13 +1827,13 @@ const StudioWin = (() => {
         (several?' aria-expanded="'+(moveVariant===category)+'" aria-controls="live-move-variants"':
           first.index===null?'':' data-idx="'+first.index+'"');
       const lettering=moveLettering[category]??label;
-      const text='<span aria-hidden="true" class="move-lettering'+(lettering.length>2?' move-lettering-wide':'')+'">'+lettering+'</span>';
+      const text='<span aria-hidden="true" class="move-lettering'+(lettering.length>2?' move-lettering-wide':'')+
+        '" data-lettering="'+lettering+'">'+lettering+'</span>';
       return button(several?"move-variants":first.act,text+(score?battleScore(score.score):""),style,attrs);
     }).reverse().join("");
 
     const pending=v.state.pending;
-    const context=offered?'<div class="live-move-context"><span>'+pos[pending.source]+
-      (pending.kind==="discard"?"打出":"宣告槓")+'</span>'+faceTile(pending.id,v.snap.dora)+'</div>':"";
+    const context=offered?pos[pending.source]+(pending.kind==="discard"?"打出 ":"宣告槓 ")+name(key(pending.id))+"，":"";
     const variants=groups.get(moveVariant);
     let chooser="";
     if(variants?.length>1 && !opts.disabled){
@@ -1824,8 +1841,8 @@ const StudioWin = (() => {
       chooser='<div id="live-move-variants" class="live-move-variants" role="group" aria-label="選擇組合">'+
         choices.join("")+button("close-move-variants","返回")+'</div>';
     }
-    return '<div class="live-moves">'+chooser+context+'<div class="live-move-grid'+(ordered.length>3?' has-upper':'')+
-      '" role="group" aria-label="對局動作">'+cards+'</div></div>';
+    return '<div class="live-moves">'+chooser+'<div class="live-move-grid'+(ordered.length>3?' has-upper':'')+
+      '" role="group" aria-label="'+context+'對局動作">'+cards+'</div></div>';
   }
 
   function battleRating(d,choices){
@@ -1866,15 +1883,17 @@ const StudioWin = (() => {
     const active=waiting?queuedReply.attempt:chosenAction(v)||(pickedTile(v)!==null?"pass-turn":null);
     const opts={show,active,disabled:!live() && !question || waiting,dora:v.snap.dora};
     const rows=new Map(d.actions.map(row=>[row.choice,row]));
+    const tableActions=$("#table-actions");
+    const moves=live() && phase!=="result"?battleMoves(v,d,opts,rows):"";
+    tableActions.innerHTML=moves;
+    tableActions.hidden=!moves;
     const lead='<div class="front-title">';
     let content="";
     if(live() && phase==="result"){
       content='<div class="front-bar">'+lead+icon("flag",18)+'<strong>'+resultTitle(r.result)+'</strong></div><div class="front-controls">'+
         button("result","查看結算","btn small")+button("review-current",icon("history",15)+"逐巡回顧","btn small primary")+
         (r.result.end?button("settings","新對局"):button("advance","下一局"))+'</div></div>';
-    }else if(live()){
-      content=battleMoves(v,d,opts,rows);
-    }else if(offered || d.own.length || canReach){
+    }else if(!live() && (offered || d.own.length || canReach)){
       const leadText=offered?pos[v.state.pending.source]+(v.state.pending.kind==="discard"?"打出 ":"宣告槓 ")+name(key(v.state.pending.id)):"自家可選動作";
       const cards=(offered?d.claims:d.own).map((item,i)=>{
         const choice=Coach.actionKey(item);
@@ -1990,7 +2009,7 @@ const StudioWin = (() => {
     const actions=card && card.kind!=="pass-turn";
     const picked=pickedTile(v)??tileSelection(),current=best && picked!==null?d.rank.find(x=>x.k===key(picked)):null;
     const title=wantsReach?"建議立直":actions?"建議"+actionLabel(card.kind):best?"建議打 "+name(best.k):"Mortal 分析";
-    const detail=recommended?"Mortal v4 · 建議動作 Q "+recommended.q.toFixed(3)+(best?" · "+summary(best):""):
+    const detail=recommended?"Mortal v4 · "+recommended.score+" 分"+(best?" · "+summary(best):""):
       actions?actionReason(card):current && current.k!==best.k?compareDisc(best,current):best?summary(best):"";
     const points=v.upcoming?.grade?.gap;
     box.innerHTML='<span class="coach-icon">'+icon("analyse",20)+'</span><div class="coach-main"><div class="coach-line"><h2>'+(live()?"出牌分析":"決定回顧")+
@@ -2231,7 +2250,7 @@ const StudioWin = (() => {
     if(which==="settings"){draft={...data.prefs,mode:r.mode,styles:r.styles.slice()};confirmReset=false;}
     if(which==="compare"){
       const picked=pickedTile(view())??tileSelection();
-      rankFocus=picked!==null?key(picked):decision().rank[0]?.k;
+      rankFocus=picked===null?null:key(picked);
     }
     if(which==="call-detail")callFocus=chosenAction(view())||decision().actions[0]?.choice;
     modalRender();
@@ -2289,33 +2308,56 @@ const StudioWin = (() => {
       rule("輔助功能與本機紀錄","出牌與動作評分僅根據自家手牌及公開資訊。紅色「銃」標記會另行核對對手手牌、役及振聽狀態。選取手牌後，四家牌河中的同種牌會以藍色標示，赤五與普通五視為同種。寶牌及赤五會有金色光效。被吃、碰或大明槓取走的牌會移到副露區。本機按場保存牌譜，最多保留最近 5 場。使用相同瀏覽器及檔案位置，即可繼續對局。")+
       '<details class="rule-item"><summary>字體授權</summary><pre class="licence" id="license-text"></pre></details>';
   }
+  function discardInsight(moves){
+    if(moves.length<2)return "";
+    const [,a]=moves[0],[,b]=moves[1];
+    const gap=Number.isFinite(a.score) && Number.isFinite(b.score)?a.score-b.score:0;
+    const lead=gap? (gap>0?a:b).title+"較高 "+Math.abs(gap)+" 分。":"";
+    const sameCounts=a.row.s===b.row.s && a.row.uke===b.row.uke;
+    const first=a.row.eff??[],second=b.row.eff??[];
+    const differentTiles=first.length!==second.length ||
+      first.some(([kind,count],i)=>kind!==second[i]?.[0] || count!==second[i]?.[1]);
+    const shape=sameCounts?"兩種打法同為 "+Coach.shText(a.row.s)+"，各有 "+a.row.uke+" 枚"+(a.row.s===0?"和牌張":"進張")+"。":"";
+    return lead || shape || differentTiles?'<p class="tactics-insight">'+(lead?'<strong>'+lead+'</strong>':"")+shape+
+      (differentTiles?"有底色嘅牌係兩邊有分別嘅進張。":"")+'</p>':"";
+  }
+  function discardScoreGuide(d,moves){
+    const values=Array.from(d.ratings?.values()??[],rating=>rating.q);
+    if(!values.length)return "";
+    const lowest=Math.min(...values),highest=Math.max(...values);
+    const scale=highest===lowest?"本手所有可評動作的 Q 值相同，全部為 100 分。":
+      "本手最高 Q 為 "+highest.toFixed(3)+"，換算成 100 分。最低 Q 為 "+lowest.toFixed(3)+
+      "，換算成 0 分。其餘按兩端比例取整。";
+    const scores=moves.filter(([,move])=>move.rating).map(([,move])=>
+      '<li>'+move.title+'　Q '+move.rating.q.toFixed(3)+'　→　'+move.score+' 分</li>').join("");
+    return '<details class="rule-item score-guide"><summary>評分點計</summary><p>'+scale+'</p><ul>'+scores+'</ul>'+
+      '<p>Q 值係 Mortal 對每個動作嘅整體評值。有效進張同放銃風險由雀研室按局面另外計算。</p></details>';
+  }
   function detail(v,d){
     if(d.modelState && !["ready","legacy"].includes(d.modelState))return "<p>"+modelMessage(d)+"</p>";
     const best=d.rank[0];if(!best)return "<p>等候下一個出牌決定。</p>";
-    const row=d.rank.find(x=>x.k===rankFocus)||best,actual=pickedTile(v);
-    const eff=row.eff.map(([t,n])=>'<span class="eff-item" title="'+name(t)+'，餘 '+n+' 枚">'+tile(t)+"×"+n+'</span>').join('');
+    const actual=pickedTile(v);
     const livePick=actual===null?null:d.rank.find(x=>x.k===key(actual));
-    const score=actionScore(d,row),val=row.s===0?(row.furiten?"振聽時僅可自摸。":"可立直時以立直計算，有 "+row.ronUke+" 枚可榮和。"):"";
+    const row=d.rank.find(x=>x.k===rankFocus)??livePick??d.rank[1]??best;
     const situ=livePick?'<div class="review-reason"><b>你打出 '+name(key(actual))+' · '+(v.upcoming.grade?.score??actionScore(d,livePick))+' 分</b>'+
       (v.upcoming.grade?.gap?'　與最高評分相差 '+v.upcoming.grade.gap+' 分。':"")+'</div>':'';
     const recorded=actual!==null && key(actual)===row.k;
     const chosen=recorded && v.upcoming?.reach?"reach":discardChoice(row.id);
-    const tactics=attackDefense(v,[
-      [recorded?"當時的選擇":"比較選擇",moveComparison(d,chosen,chosen==="reach"?actual:null)],
-      [d.ratings?"Mortal 推薦出牌":"最高評分出牌",moveComparison(d,discardChoice(best.id))]
-    ]);
-    return situ+tactics+'<div class="detail-box"><b>打 '+name(row.k)+' · '+score+' 分</b><p>'+summary(row)+'</p>'+
-      (row.future!=null?'<p>有效進張後，最佳聽牌平均有 '+row.future.toFixed(1)+' 枚未見和牌張。</p>':'')+(val?'<p>'+val+'</p>':'')+
-      (row.k!==best.k?'<p>'+compareDisc(best,row)+'</p>':'')+
-      '<div class="detail-tiles">'+(eff||'<small>未見牌中無有效進張。</small>')+'</div></div>'+
+    const moves=[[recorded?"當時嘅選擇":"比較出牌",moveComparison(d,chosen,chosen==="reach"?actual:null)]];
+    const peer=row===best?d.rank[1]:best;
+    if(peer)moves.push([peer===best?(d.ratings?"Mortal 最佳出牌":"最高評分出牌"):"次高評分出牌",
+      moveComparison(d,discardChoice(peer.id))]);
+    return situ+discardInsight(moves)+attackDefense(v,moves)+
+      '<p class="tactics-guide">有效進張會令手牌更接近聽牌。已聽牌時，呢一欄會列出和牌張。現物只對表內列出嘅玩家安全。</p>'+
+      discardScoreGuide(d,moves)+
       '<table class="ranklist"><thead><tr><th>打出</th><th>評分</th><th>牌形</th><th>有效枚數</th><th>放銃風險</th></tr></thead><tbody>'+
       d.rank.map(x=>{
         const n=actionScore(d,x);
         return '<tr class="'+(x.k===row.k?'chosen':'')+'"><td>'+button("rank",tile(x.k)+name(x.k)+
           (n===100?'<small class="tiny-label">推薦</small>':'')+
           (actual!==null && key(actual)===x.k?'<small class="tiny-label played">實際出牌</small>':''),"rank-item",' data-k="'+x.k+'"')+
-          '</td><td class="rate">'+n+'</td><td>'+Coach.shText(x.s)+'</td><td>'+x.uke+'</td><td>'+Coach.riskText(x)+'</td></tr>';
-      }).join('')+'</tbody></table><details class="rule-item score-guide"><summary>評分方式</summary><p>'+scoreScale+scoreFactors+'</p></details>';
+          '</td><td class="rate">'+(n??"—")+'</td><td>'+Coach.shText(x.s)+'</td><td>'+x.uke+'</td><td>'+Coach.riskText(x)+'</td></tr>';
+      }).join('')+'</tbody></table>';
   }
   function callDetail(v,d){
     if(d.modelState && !["ready","legacy"].includes(d.modelState))return "<p>"+modelMessage(d)+"</p>";
