@@ -1172,21 +1172,35 @@ const StudioWin = (() => {
   "use strict";
   const {icon,tile,back}=Art,{type,key,name,seat,WINDS,NUM}=MJ;
   const $=s=>document.querySelector(s),pos=["自家","下家","對家","上家"];
+  const characterArt=(()=>{
+    try{return JSON.parse($("#seat-character-art")?.textContent??"{}")??{};}
+    catch{return {};}
+  })();
+  function portrait(path,cls){
+    if(typeof path!=="string" || !path)return "";
+    const image=document.createElement("img");
+    image.className=cls;
+    image.alt="";
+    image.decoding="async";
+    image.src=path;
+    return image.outerHTML;
+  }
+  const avatars=pos.map((_,i)=>portrait(characterArt[i]?.avatar,"seat-avatar"));
   const modeName=m=>m==="south"?"四人南 · 半莊戰":"四人東 · 東風戰";
   const roundText=v=>WINDS[Math.floor(v.kyoku/4)]+NUM[v.kyoku%4]+"局";
   const resultTitle=end=>({"自摸和了":"自摸","雙響和了":"雙響榮和"}[end.title]||end.title);
   const num=n=>String(n);
   const storageKey="riichi-studio-offline-v1";
   const actionLabel=k=>k==="pass-turn"?"照常出牌":Game.kindName(k);
-  const meldKinds=new Set(["chi","pon","daiminkan","ankan","kakan"]);
-  const isBotMeld=e=>e && e.i>0 && meldKinds.has(e.kind);
-  const timedBotKinds=new Set(["chi","pon","daiminkan","declare-kan","tsumo"]);
-  const botActionDelay=1000,reachEffectDuration=900;
+  const callDuration=1000,winFlipDuration=420,winHoldDuration=2100;
+  const winWordDuration=500,winStrikeDuration=340,tsumoCutInDuration=720,tsumoFocusDuration=190;
   const scoreScale="評分使用 Mortal-S42（v4）。同一手的選擇中，最高 Q 值換算為 100 分，最低為 0 分，其餘按比例四捨五入。全部 Q 值相同時，各選擇均為 100 分。練習評分為標準化 Q 值的平均再平方乘 100。";
   const scoreFactors="向聽、有效牌及放銃風險是雀研室另行計算的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
-  function isTimedBotAction(event){
-    if(event.winners)return event.winners.some(i=>i>0);
-    return event.i>0 && (timedBotKinds.has(event.kind) || event.kind==="discard" && event.reach);
+  function botAnnouncement(event){
+    if(!(event.i>0))return null;
+    if(event.kind==="declare-kan")return {...event,kind:event.method};
+    if(event.kind==="discard" && event.reach)return {...event,kind:"reach"};
+    return ["chi","pon","daiminkan"].includes(event.kind)?event:null;
   }
   const storageError="瀏覽器目前無法儲存本局";
   let data;
@@ -1196,7 +1210,7 @@ const StudioWin = (() => {
   let cursor=null,viewCache=null,decisionCache=null,selected=null,hovered=null,reachPick=false,rankFocus=null,callFocus=null;
   let reviewRedo=null,replayPlaying=false,replayTimer;
   let moveVariant=null,ownOptionsSkipped=false;
-  let timer,winCeremonyTimer,botWait=null,reachFlash=null,discardMotion=null,ronNotice=null;
+  let timer,botWait=null,callFlash=null,winReveal=null,discardMotion=null,ronNotice=null;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
   let modal="",draft=null,mobileOpen=false,confirmReset=false,returnFocus=null,winEffect=null;
   let diffs=Replay.differences(data.records);
@@ -1722,39 +1736,85 @@ const StudioWin = (() => {
   function seatBox(s,i,active,calling){
     const p=s.ps[i],w=seat(s,i),sty=i?' · '+Coach.styles[p.style].label:'';
     const cls="seat seat"+i+(w===0?' dealer':'')+(active?' active':'')+(calling?' calling':'');
-    return '<div class="'+cls+'"><span class="wind">'+WINDS[w]+'</span><div><div class="seat-name">'+pos[i]+sty+'</div><strong>'+num(p.points)+'</strong></div>'+
+    return '<div class="'+cls+'">'+avatars[i]+'<span class="wind">'+WINDS[w]+'</span><div><div class="seat-name">'+pos[i]+sty+'</div><strong>'+num(p.points)+'</strong></div>'+
       (p.riichi?'<span class="reachbadge">立直</span>':'')+'</div>';
   }
-  function tableCall(call,wait){
-    const reachElapsed=reachFlash?performance.now()-reachFlash.at:Infinity;
-    const effect=call||(live() && reachElapsed<reachEffectDuration?reachFlash:null);
-    if(effect){
-      const duration=call?botDelay(wait):reachEffectDuration;
-      const elapsed=call?wait.elapsed:reachElapsed;
-      return '<div class="call-effect" aria-hidden="true" data-call="'+effect.kind+'" style="--call-duration:'+duration+'ms;--call-offset:'+(-Math.min(duration,elapsed))+'ms">'+
-        '<span class="call-ring"></span><div class="call-plaque"><span>'+pos[effect.i]+'</span><strong>'+Game.kindName(effect.kind)+'</strong></div></div>';
-    }
-    return "";
+  function seatEffect(i,kind){
+    const art=characterArt[i];
+    if(kind==="ron" || kind==="tsumo")return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'"><strong>'+
+      (kind==="ron"?"和":"自摸")+'</strong></div>';
+    return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'"><div class="seat-cut-in"><i></i>'+
+      portrait(art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+
+      '</div><strong>'+Game.kindName(kind)+'</strong></div>';
   }
-  function table(v,wait){
-    const s=v.snap,last=Math.max(0,...s.ps.flatMap(p=>p.river.map(d=>d.ts)));
+  function tsumoCutIn(i){
+    const art=characterArt[i];
+    return '<div class="tsumo-cut-in" data-seat="'+i+'"><div class="seat-cut-in"><i></i>'+
+      portrait(art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div></div>';
+  }
+  const strikeEffect='<span class="win-impact" aria-hidden="true"><i></i></span>';
+  function winningHands(v){
+    return new Map(resultWinners(v).map(win=>{
+      const player=v.snap.ps[win.i];
+      const hand=sortedHand({...player,draw:win.id,hand:player.hand.includes(win.id)?player.hand:player.hand.concat(win.id)});
+      return [win.i,{id:win.id,hand}];
+    }));
+  }
+  function resultWinners(v){
+    return (v.state?.result?.wins??[]).filter(win=>Number.isInteger(win.id));
+  }
+  function showSeatEffects(markup){
+    const effects=$("#seat-effects");
+    if(effects.innerHTML!==markup)effects.innerHTML=markup;
+  }
+  function table(v){
+    const reveal=live()?winReveal:null;
+    const before=reveal?.before;
+    const s=before?{...v.snap,sticks:before.sticks,ps:v.snap.ps.map((p,i)=>({...p,points:before.ps[i].points}))}:v.snap;
+    const last=Math.max(0,...s.ps.flatMap(p=>p.river.map(d=>d.ts)));
     const target=tileSelection()??pickedTile(v);
-    const call=wait?.call,callMarkup=tableCall(call,wait);
+    const winners=!reveal || reveal.stage==="hands"?winningHands(v):new Map();
+    const call=live()?callFlash:null;
+    const stage=reveal?.stage;
+    const stamp=stage==="word"?resultWinners(v).map(win=>seatEffect(win.i,reveal.kind)).join(""):
+      stage==="cut-in"?tsumoCutIn(reveal.target.seat):call?seatEffect(call.i,call.kind):"";
+    const focused=stage==="focus" || stage==="strike"?reveal.target:null;
+    const impact=stage==="strike"?strikeEffect:"";
     const motion=discardMotion;
     discardMotion=null;
+    const showHands=data.prefs.show && !reviewQuestion();
     if(MoonStudio.render(s,{
-      activeSeat:v.state?.phase==="result"?null:s.turn, target, call, showHands:data.prefs.show && !reviewQuestion(),
+      activeSeat:v.state?.phase==="result"?null:s.turn, target, call, showHands, winners, reveal, focused,
       lastDiscard:last, motion, sortedHand, bonusCount, roundLabel:roundText(s), names:pos,
-      number:num, callMarkup, refresh
-    }))return;
+      number:num, refresh
+    })){
+      showSeatEffects(stamp+impact);
+      return;
+    }
+    showSeatEffects(stamp);
     let content='<i class="table-frame"></i><i class="table-ring"></i><i class="wave w1"></i><i class="wave w2"></i>';
     for(let i=0;i<4;i++){
       const p=s.ps[i],active=s.turn===i && v.state?.phase!=="result";
       content+=seatBox(s,i,active,call?.i===i);
-      if(i){
-        const reveal=data.prefs.show && !reviewQuestion();
-        const tiles=sortedHand(p).map(id=>reveal?faceTile(id,s.dora,p.draw===id?"opponent-draw":""):back(p.draw===id?"opponent-draw":""));
-        content+='<div class="opp-hand opp'+i+'" aria-label="'+pos[i]+'手牌">'+tiles.join('')+'</div>';
+      const winner=winners.get(i);
+      if(i || winner){
+        const elapsed=reveal?performance.now()-reveal.at:Infinity;
+        const flip=winner && reveal && elapsed<reveal.flip;
+        const tiles=(winner?.hand??sortedHand(p)).map(id=>{
+          if(focused?.seat===i && focused.id===id){
+            if(focused.hand==="kan")return "";
+            if(focused.hand==="tsumo")return '<span class="focused-draw">'+
+              faceTile(id,s.dora,"shown-win-tile","自摸牌 "+name(key(id)))+impact+'</span>';
+          }
+          const winning=id===winner?.id;
+          const cls=winning?"opponent-draw shown-win-tile":id===p.draw?"opponent-draw":"";
+          const face=winner || showHands?faceTile(id,s.dora,cls,winning?"和牌 "+name(key(id)):""):back(cls);
+          return flip?'<span class="turning-tile'+(winning?' winning-draw':'')+'">'+face+
+            '<span class="turning-back" aria-hidden="true">'+back()+'</span></span>':face;
+        });
+        content+='<div class="opp-hand opp'+i+(winner?' revealed-hand':'')+'" aria-label="'+pos[i]+
+          (winner?'和牌手牌':'手牌')+'"'+(flip?' style="--turn-time:'+reveal.flip+'ms;--turn-delay:'+(-elapsed)+'ms"':'')+
+          '>'+tiles.join('')+'</div>';
       }
       if(p.melds.length){
         content+='<div class="meld-rail meld'+i+'" aria-label="'+pos[i]+'副露">'+
@@ -1771,12 +1831,19 @@ const StudioWin = (() => {
         const cls=[d.ri && "ri",d.ts===last && "last",
           same && "matches-pick",claimed && "meld-source"].filter(Boolean).join(" ");
         const cell=i===1?' style="grid-row:'+(6-index%6)+';grid-column:'+(1+Math.floor(index/6))+'"':'';
-        return '<span class="river-cell" data-type="'+type(d.id)+'"'+cell+'>'+faceTile(d.id,s.dora,cls,label)+'</span>';
+        const hit=focused?.seat===i && focused.order===d.ts && focused.id===d.id;
+        return '<span class="river-cell" data-type="'+type(d.id)+'"'+cell+'>'+faceTile(d.id,s.dora,cls,label)+
+          (hit?impact:"")+'</span>';
       }).join('');
       const rows=Math.max(3,Math.ceil(river.length/6));
       content+='<div class="river river'+i+'" aria-label="'+pos[i]+'牌河" style="--river-rows:'+rows+'">'+tiles+'</div>';
     }
-    $("#studio-legacy-table").innerHTML=content+callMarkup;
+    if(focused?.hand==="kan" || focused?.hand==="tsumo" && focused.seat===0){
+      const label=focused.hand==="kan"?"搶槓牌 ":"自摸牌 ";
+      content+='<div class="winning-focus" data-seat="'+focused.seat+'">'+
+        faceTile(focused.id,s.dora,"shown-win-tile",label+name(key(focused.id)))+impact+'</div>';
+    }
+    $("#studio-legacy-table").innerHTML=content;
   }
   function optionCard(action,row,act,index,opts){
     const id=Coach.actionKey(action),kind=action.kind,tag=opts.active===id;
@@ -1881,7 +1948,7 @@ const StudioWin = (() => {
     const phase=v.state?.phase,show=!question && (data.prefs.analysis || !live()),offered=d.claims.length>0;
     const waiting=live() && !!queuedReply,canReach=(live() || question && d.ratings?.has("reach")) && d.reach.length>0;
     const active=waiting?queuedReply.attempt:chosenAction(v)||(pickedTile(v)!==null?"pass-turn":null);
-    const opts={show,active,disabled:!live() && !question || waiting,dora:v.snap.dora};
+    const opts={show,active,disabled:!live() && !question || waiting || live() && !!callFlash,dora:v.snap.dora};
     const rows=new Map(d.actions.map(row=>[row.choice,row]));
     const tableActions=$("#table-actions");
     const moves=live() && phase!=="result"?battleMoves(v,d,opts,rows):"";
@@ -1889,7 +1956,7 @@ const StudioWin = (() => {
     tableActions.hidden=!moves;
     const lead='<div class="front-title">';
     let content="";
-    if(live() && phase==="result"){
+    if(live() && phase==="result" && !winReveal){
       content='<div class="front-bar">'+lead+icon("flag",18)+'<strong>'+resultTitle(r.result)+'</strong></div><div class="front-controls">'+
         button("result","查看結算","btn small")+button("review-current",icon("history",15)+"逐巡回顧","btn small primary")+
         (r.result.end?button("settings","新對局"):button("advance","下一局"))+'</div></div>';
@@ -1949,7 +2016,7 @@ const StudioWin = (() => {
       actions+=button("commit",(reachPick?"立直 · ":"")+"打出"+(pick===null?"":" "+name(key(pick))),"btn small primary commit",off(pick===null));
     }else if(botWait && !botWait.next)hint=(r.phase==="turn"?pos[r.turn]+" · ":"")+"Mortal 分析中…";
     else if(queuedReply)hint="已選擇 · 等候電腦回應";
-    else if(d.claims.length)hint="請在上方選擇動作。";
+    else if(d.claims.length)hint=callFlash?"等候宣告完成。":"請在上方選擇動作。";
     else if(r.phase==="result")hint="可透過「逐巡回顧」查看本局每一步。";
     else if(r.phase==="response")hint=pos[r.turn]+(r.pending.kind==="discard"?"出牌":"宣告槓")+" · 等候回應";
     else hint=pos[r.turn]+"思考中";
@@ -2080,9 +2147,7 @@ const StudioWin = (() => {
 
     const next=Game.clone(r);
     const claim=queuedReply?d.claims.find(a=>Coach.actionKey(a)===queuedReply.attempt):null;
-    const last=turn?record.steps.findLast(step=>step.event.kind!=="styles")?.event:null;
-    const call=isBotMeld(last) && last.i===r.turn?last:null;
-    const wait={next:null,turn,call,elapsed:0,started:null};
+    const wait={next:null,turn,elapsed:0,started:null};
     botWait=wait;
     const complete=(result={})=>{
       wait.event=turn?Game.playBot(next,next.turn,result.move):Game.resolve(next,claim,false,result.replies);
@@ -2102,10 +2167,7 @@ const StudioWin = (() => {
   function botDelay(wait){
     const speed=data.prefs.speed;
     const confirmingKan=wait.event.i>0 && (wait.event.kind==="ankan" || wait.event.kind==="kakan");
-    const response=confirmingKan?0:Math.min(350,Math.round(speed*.3));
-    const normal=wait.turn?speed:response;
-    const afterMeld=wait.call?speed*2:0;
-    return Math.max(afterMeld,isTimedBotAction(wait.event)?botActionDelay:normal);
+    return wait.turn?speed:confirmingKan?0:Math.min(350,Math.round(speed*.3));
   }
   function refresh(){
     pauseSchedule();
@@ -2116,7 +2178,7 @@ const StudioWin = (() => {
     const wait=live()?waitForBot(d):null;
     document.documentElement.style.setProperty("--ui-scale",data.prefs.zoom/100);
     document.documentElement.style.setProperty("--dora-offset",-(Date.now()%3600)+"ms");
-    side();heading(v);reviewBar(v);table(v,wait);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
+    side();heading(v);reviewBar(v);table(v);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
     updateDiscardTooltip(v,d);
     schedule(wait,d);
     scheduleReplayPlayback();
@@ -2125,7 +2187,7 @@ const StudioWin = (() => {
     if(modal || !live())return;
     if(wait){
       wait.started=performance.now();
-      timer=setTimeout(()=>commitWait(wait),Math.max(0,botDelay(wait)-wait.elapsed));
+      if(!callFlash)timer=setTimeout(()=>commitWait(wait),Math.max(0,botDelay(wait)-wait.elapsed));
       return;
     }
     const id=autoRiichiDiscard(d);
@@ -2145,21 +2207,49 @@ const StudioWin = (() => {
   }
   function presentResult(){
     const end=r.result;
-    feedback(resultTitle(end));
-    if(!end.wins.some(win=>Number.isInteger(win.id)) || matchMedia("(prefers-reduced-motion: reduce)").matches){
-      showModal("result");return;
+    if(!record.winRevealPending){
+      feedback(resultTitle(end));refresh();showModal("result");return;
     }
-    const ceremony=$("#moon-ceremony");
-    ceremony.querySelector("span").textContent=end.wins.map(win=>pos[win.i]).join("、");
-    ceremony.querySelector("strong").textContent=resultTitle(end);
-    ceremony.hidden=false;
+    const kind=end.from===null?"tsumo":"ron";
+    const flip=matchMedia("(prefers-reduced-motion: reduce)").matches?0:winFlipDuration;
+    const before=record.steps.length?Replay.frame(record,record.steps.length-1):null;
+    const win=end.wins[0];
+    const source=end.from;
+    const discard=kind==="ron"?r.ps[source].river.at(-1):null;
+    const isDiscard=(before?.pending?.kind??"discard")==="discard" && discard?.id===win.id;
+    const target=kind==="tsumo"?{seat:win.i,id:win.id,hand:"tsumo"}:
+      isDiscard?{seat:source,id:win.id,order:discard.ts}:{seat:source,id:win.id,hand:"kan"};
+    const reveal={kind,flip,before,stage:"word",at:performance.now(),target};
+    winReveal=reveal;
     setQuizInert(true);
-    winCeremonyTimer=setTimeout(()=>{
-      winCeremonyTimer=null;
-      ceremony.hidden=true;
+    feedback(end.wins.map(win=>pos[win.i]).join("、")+Game.kindName(kind));
+    const beats=[["word",winWordDuration]];
+    if(kind==="tsumo")beats.push(["cut-in",tsumoCutInDuration],["focus",tsumoFocusDuration]);
+    beats.push(["strike",winStrikeDuration]);
+    playWinBeat(reveal,beats,0);
+  }
+  function playWinBeat(reveal,beats,index){
+    if(index===beats.length){holdWinningHands(reveal);return;}
+    const [stage,duration]=beats[index];
+    reveal.stage=stage;
+    refresh();
+    setTimeout(()=>{
+      if(winReveal===reveal)playWinBeat(reveal,beats,index+1);
+    },duration);
+  }
+  function holdWinningHands(reveal){
+    reveal.stage="hands";
+    reveal.at=performance.now();
+    refresh();
+    setTimeout(()=>{
+      if(winReveal!==reveal)return;
+      winReveal=null;
+      delete record.winRevealPending;
+      save();
       setQuizInert(false);
+      refresh();
       showModal("result");
-    },880);
+    },reveal.flip+winHoldDuration);
   }
   function changed(event,origin){
     botWait=null;queuedReply=null;ownOptionsSkipped=false;
@@ -2167,16 +2257,25 @@ const StudioWin = (() => {
     if(event.kind==="discard" && !matchMedia("(prefers-reduced-motion: reduce)").matches){
       discardMotion={order:r.ps[event.i].river.at(-1).ts,origin};
     }
-    if(event.kind==="discard" && event.i>0 && event.reach){
-      reachFlash={kind:"reach",i:event.i,at:performance.now()};
-      feedback(pos[event.i]+"立直");
+    const flash=botAnnouncement(event);
+    if(flash){
+      callFlash=flash;
+      feedback(pos[flash.i]+Game.kindName(flash.kind));
     }
     lastState=Replay.append(record,lastState,r,event);
     if(event.modelDecision)finishModelGrade(record,record.steps.length-1);
     if(event.grade?.difference)diffs=Replay.differences(data.records);
-    invalidate();save();refresh();
-    if(isBotMeld(event))feedback(pos[event.i]+Game.kindName(event.kind));
+    if(r.phase==="result"){
+      callFlash=null;
+      if(r.result.wins.some(win=>Number.isInteger(win.id)))record.winRevealPending=true;
+    }
+    invalidate();save();
     if(r.phase==="result" && live() && !modal)presentResult();
+    else refresh();
+    if(flash)setTimeout(()=>{
+      if(callFlash!==flash)return;
+      callFlash=null;refresh();
+    },callDuration);
   }
   function grade(score,best){
     const gap=best-score;
@@ -2200,7 +2299,7 @@ const StudioWin = (() => {
     feedback("打出"+name(key(id)));changed(event,origin);
   }
   function takeClaim(index){
-    if(!live() || r.phase!=="response" || queuedReply)return;
+    if(!live() || r.phase!=="response" || queuedReply || callFlash)return;
     const d=decision(),act=index===null?null:d.claims[index];
     if(!d.claims.length || (index!==null && !act))return;
     const attempt=act?Coach.actionKey(act):"pass";
@@ -2208,7 +2307,7 @@ const StudioWin = (() => {
     queuedReply={attempt};
     markModelGrade(queuedReply,d,attempt);
     const wait=waitForBot(d);
-    if(!wait || isTimedBotAction(wait.event)){save();refresh();}
+    if(!wait){save();refresh();}
     else commitWait(wait);
   }
   function ownAct(index){
@@ -2521,7 +2620,7 @@ const StudioWin = (() => {
   function begin(next,newMatch=false){
     stopReplayPlayback();
     r=next;record=Replay.begin(data,r);lastState=Replay.pack(r);cursor=null;reviewRedo=null;
-    botWait=null;queuedReply=null;reachFlash=null;ronNotice=null;ownOptionsSkipped=false;
+    botWait=null;queuedReply=null;callFlash=null;winReveal=null;ronNotice=null;ownOptionsSkipped=false;
     diffs=Replay.differences(data.records);
     if(newMatch)data.stats={moves:0,sum:0,diffs:0};
     invalidate();save();
@@ -2586,7 +2685,7 @@ const StudioWin = (() => {
 
   function updateDiscardTooltip(v,d){
     const id=tileSelection();
-    if(id===null || modal || winCeremonyTimer || reviewQuestion() || !d.play){
+    if(id===null || modal || winReveal || reviewQuestion() || !d.play){
       closeDiscardTooltip();return;
     }
     const anchor=$('.hand-tile[data-id="'+id+'"]:not(:disabled)');
@@ -2640,7 +2739,7 @@ const StudioWin = (() => {
     hovered=id;paintSelection();
   }
   $("#hand-panel").addEventListener("pointerover",ev=>{
-    if(ev.pointerType!=="mouse" || modal || winCeremonyTimer)return;
+    if(ev.pointerType!=="mouse" || modal || winReveal)return;
     const tile=ev.target.closest(".hand-tile");
     const canPlay=live() && r.phase==="turn" && r.turn===0;
     hoverTile(tile && (!canPlay || !tile.disabled)?+tile.dataset.id:null);
@@ -2694,7 +2793,7 @@ const StudioWin = (() => {
       delete record.quizReveal;
       save();hideModal();showModal("result");return;
     }
-    if(quizLocked() || winCeremonyTimer)return;
+    if(quizLocked() || winReveal)return;
     if(ev.target.classList.contains("shade")){closeModal();return;}
     const el=ev.target.closest("button[data-act]");if(!el || el.disabled)return;
     const a=el.dataset.act,idx=+el.dataset.idx;
@@ -2755,7 +2854,7 @@ const StudioWin = (() => {
     }
   });
   document.addEventListener("keydown",ev=>{
-    if(modal==="win-effect" || winCeremonyTimer)return;
+    if(modal==="win-effect" || winReveal)return;
     if(modal){
       if(ev.key==="Escape"){ev.preventDefault();closeModal();return;}
       if(ev.key==="Tab"){
@@ -2787,14 +2886,16 @@ const StudioWin = (() => {
   $("#rules-btn").innerHTML=icon("book",16)+"局例";
   $("#settings-btn").innerHTML=icon("settings",17)+"對局設定";
   $("#sprite-host").innerHTML=Art.sprites();
+  avatars.forEach((avatar,i)=>$("#moon-seat-"+i).insertAdjacentHTML("afterbegin",avatar));
   if(location.protocol==="file:")$("#tenwa-link").hidden=true;
   window.addEventListener("resize",()=>{
     const table=$("#table");
     if(MoonStudio.wantsBoard()!==table.classList.contains("moon-view"))refresh();
   });
-  save();refresh();
+  save();
   for(const rec of data.records){
     rec.steps?.forEach((step,index)=>{if(step.event.modelDecision)finishModelGrade(rec,index);});
   }
-  if(r.phase==="result")showModal("result");
+  if(r.phase==="result")presentResult();
+  else refresh();
 })();

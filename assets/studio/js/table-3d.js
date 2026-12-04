@@ -10327,14 +10327,18 @@ const MoonVisuals = (() => {
     ];
   }
   var MahjongBoard = class {
-    constructor(host, center2, labels2, onLost) {
+    constructor(host, center2, labels2, effects, onLost) {
       this.host = host;
       this.center = center2;
       this.labels = labels2;
+      this.effects = effects;
+      this.effectPoints = [];
+      this.impactPoint = null;
       this.scene = new Vr();
       this.camera = new Qc(29, 1, 0.1, 75);
       this.frame = null;
       this.trip = null;
+      this.flipping = [];
       this.raycaster = new cd();
       this.renderer = new La2({ alpha: true, antialias: true, powerPreference: "high-performance" });
       this.faceAnisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
@@ -10431,6 +10435,20 @@ const MoonVisuals = (() => {
     spot(point) {
       return projectTable(this.camera, point, this.host.clientWidth, this.host.clientHeight);
     }
+    placeEffects() {
+      const width = this.host.clientWidth;
+      const height = this.host.clientHeight;
+      this.effectPoints.forEach((point, seat) => {
+        const [x, y] = placementLabel(this.spot(toTable(seat, point)), width, height);
+        this.effects.style.setProperty("--seat-" + seat + "-x", x + "px");
+        this.effects.style.setProperty("--seat-" + seat + "-y", y + "px");
+      });
+      if (this.impactPoint) {
+        const hit = this.spot(this.impactPoint);
+        this.effects.style.setProperty("--hit-x", hit.x + "px");
+        this.effects.style.setProperty("--hit-y", hit.y + "px");
+      }
+    }
     resize() {
       const width = this.host.clientWidth;
       const height = this.host.clientHeight;
@@ -10461,6 +10479,7 @@ const MoonVisuals = (() => {
         this.labels[seat].style.left = x2 + "px";
         this.labels[seat].style.top = y2 + "px";
       }
+      this.placeEffects();
       this.paint();
     }
     faceMaterial(tile, bonus, matched = false) {
@@ -10598,9 +10617,11 @@ const MoonVisuals = (() => {
       tile.userData.body.rotation.x = STANDING_TILT;
       if (seat === 0) tile.scale.setScalar(scale * 1.31);
     }
-    update(game2, { discardOrder, origin, showHands }) {
+    update(game2, { discardOrder, origin, showHands, reveal, focused }) {
       this.pieces.clear();
       this.trip = null;
+      this.flipping = [];
+      this.impactPoint = null;
       this.riverTiles = [];
       this.highlightedType = undefined;
       this.hasDora = false;
@@ -10609,11 +10630,37 @@ const MoonVisuals = (() => {
         const side = new Ar();
         side.rotation.y = seat * QUARTER_TURN;
         this.pieces.add(side);
-        if (seat !== 0) {
-          for (const location of standingHand(player)) {
-            const bonus = showHands && player.bonusTiles.has(location.tile);
-            side.add(this.piece({ ...location, bonus, standing: !showHands }, showHands));
+        const rack = standingHand(player);
+        const winner = player.winningTile !== null;
+        const faceVisible = showHands || winner;
+        const hit = focused?.seat === seat ? focused : null;
+        const faceUpZ = HAND_Z - (seat === 0 ? 0.83 : 0.48);
+        const handZ = winner ? faceUpZ : HAND_Z;
+        this.effectPoints[seat] = {
+          x: rack.length ? (rack[0].x + rack.at(-1).x) / 2 : 0,
+          y: 0.3, z: handZ - (winner ? 0.84 : 1.15)
+        };
+        if (seat !== 0 || winner) {
+          for (const location of rack) {
+            if (hit?.hand && location.tile === hit.id) continue;
+            const bonus = faceVisible && player.bonusTiles.has(location.tile);
+            const winning = winner && location.tile === player.winningTile;
+            const placed = { ...location, bonus, z: handZ, standing: !faceVisible };
+            const tile = this.piece(placed, faceVisible, winning);
+            side.add(tile);
+            if (winner && reveal?.flip > 0 && (seat === 0 || !showHands)) {
+              this.flipping.push({ tile, base: tile.position.y, z: handZ, scale: placed.scale,
+                at: reveal.at, duration: reveal.flip });
+            }
           }
+        }
+        if (hit?.hand) {
+          const location = rack.find(entry => entry.tile === hit.id);
+          const z = hit.hand === "tsumo" ? faceUpZ : handZ - 0.64;
+          const placed = { tile: hit.id, x: location?.x ?? 0, z, scale: 0.96,
+            bonus: player.bonusTiles.has(hit.id) };
+          side.add(this.piece(placed, true, true));
+          this.placeHit(seat, placed);
         }
         for (const location of riverPositions(player.river)) {
           const glint = location.order === game2.discardCount;
@@ -10621,13 +10668,20 @@ const MoonVisuals = (() => {
           this.riverTiles.push({ location, tile, glint });
           side.add(tile);
           if (location.order === discardOrder) this.sendToRiver(tile, seat, origin);
+          if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
         }
         player.melds.forEach((meld, index) => {
           for (const location of meldPositions(meld, seat, index)) side.add(this.piece(location));
         });
         if (player.riichi) side.add(this.riichiStick());
       });
+      this.placeEffects();
       this.paint();
+    }
+    placeHit(seat, location) {
+      const point = tablePoint(location);
+      point.y += TILE_THICKNESS * location.scale / 2;
+      this.impactPoint = toTable(seat, point);
     }
     paint() {
       clearTimeout(this.sheenTimer);
@@ -10645,9 +10699,22 @@ const MoonVisuals = (() => {
           if (seat === 0) tile.scale.setScalar(scale * (1 + 0.31 * (1 - ease)));
           if (t2 === 1) this.trip = null;
         }
+        if (this.flipping.length) {
+          this.renderer.shadowMap.needsUpdate = true;
+          this.flipping = this.flipping.filter(({ tile, base, z, scale, at, duration }) => {
+            const t = Math.min(1, Math.max(0, (now - at) / duration));
+            const remaining = (1 - t) ** 2;
+            const tilt = STANDING_TILT * remaining;
+            tile.userData.body.rotation.x = tilt;
+            tile.position.y = base + scale * (Math.sin(tilt) * TILE_LENGTH +
+              (Math.cos(tilt) - 1) * TILE_THICKNESS) / 2;
+            tile.position.z = z + 0.37 * remaining;
+            return t < 1;
+          });
+        }
         const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
         this.renderer.render(this.scene, this.camera);
-        if (this.trip) this.paint();
+        if (this.trip || this.flipping.length) this.paint();
         else if (this.hasDora) this.sheenTimer = setTimeout(() => this.paint(), nextSheen);
       });
     }

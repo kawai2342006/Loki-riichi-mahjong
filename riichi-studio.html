@@ -8,13 +8,14 @@
 <title>雀研室 · 月見牌桌 · 立直麻雀練習</title>
 <link rel="icon" href="./assets/studio/images/favicon.svg">
 
-<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261204-table">
-<link rel="stylesheet" href="./assets/studio/css/actions.css?v=20261204-table">
+<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261205-reveal">
+<link rel="stylesheet" href="./assets/studio/css/actions.css?v=20261205-reveal">
+<script id="seat-character-art" type="application/json">{}</script>
 <script defer src="./assets/studio/js/results.js"></script>
-<script defer src="./assets/studio/js/table-3d.js"></script>
-<script defer src="./assets/studio/js/table-view.js"></script>
+<script defer src="./assets/studio/js/table-3d.js?v=20261205-reveal"></script>
+<script defer src="./assets/studio/js/table-view.js?v=20261205-reveal"></script>
 <script defer src="./assets/studio/js/mortal-client.js"></script>
-<script defer src="./assets/studio/js/game.js?v=20261204-table"></script>
+<script defer src="./assets/studio/js/game.js?v=20261205-reveal"></script>
 </head>
 <body>
 <header class="mast">
@@ -50,7 +51,6 @@
             <span class="moon-scoreline"><strong class="moon-points"></strong><span class="moon-reach" hidden>立直</span></span>
           </div>
           <div id="moon-description" class="sr-only"></div>
-          <div id="moon-calls"></div>
         </div>
         <div id="moon-dial" class="moon-dial" role="group" aria-label="風盤">
           <div class="dial-readout">
@@ -87,7 +87,7 @@
           </div>
         </div>
         <span id="flat-table-note" hidden>平面牌桌</span>
-        <div id="moon-ceremony" hidden aria-hidden="true"><span></span><strong></strong></div>
+        <div id="seat-effects" aria-hidden="true"></div>
         <div id="table-actions" hidden></div>
       </div>
       <div id="front-panel" class="front-panel" aria-label="牌桌前方的動作" hidden></div>

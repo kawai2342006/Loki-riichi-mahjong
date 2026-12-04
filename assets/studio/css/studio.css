@@ -502,63 +502,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .river .tile.meld-source { outline: 2px solid #ffdc83; outline-offset: 1px; opacity: .86; }
 
-.call-effect {
-  --call-accent: #eed092;
-  position: absolute; z-index: 4; pointer-events: none; top: 50%; left: 50%; width: clamp(160px,37cqw,330px);
-  transform: translate(-50%,-50%); display: grid; place-items: center; color: #fff9e5;
-}
-.call-effect[data-call="chi"] { --call-accent: #a5dbc3; }
-.call-effect[data-call$="kan"] { --call-accent: #edbdae; }
-.call-effect[data-call="reach"] {
-  --call-accent: #ffc29a;
-  animation: reach-fade var(--call-duration) var(--call-offset) both ease-out;
-}
-.call-plaque {
-  isolation: isolate; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  gap: .61rem; width: max-content; min-width: 77%; padding: .39rem .86rem .54rem;
-  border: 1px solid var(--call-accent); border-radius: 10px;
-  background: linear-gradient(116deg,#183d33,#2d5748 57%,#132e26);
-  box-shadow: 0 0 0 3px #102b23a9, 0 8px 22px #10291f9b;
-  animation: call-in var(--call-duration) var(--call-offset) both ease-out;
-}
-.call-plaque span { color: var(--call-accent); font-weight: 700; font-size: .72rem; }
-.call-plaque strong {
-  font: 700 clamp(25px,2.1rem,44px)/1.16 var(--serif); letter-spacing: .09em;
-  text-shadow: 0 2px #122a22, 0 0 12px var(--call-accent);
-}
-.call-plaque::after {
-  content: ""; position: absolute; bottom: 0; left: 0; width: 100%; height: 3px;
-  background: var(--call-accent); transform-origin: left center;
-  animation: call-wait var(--call-duration) var(--call-offset) both linear;
-}
-.call-effect[data-call="reach"] .call-plaque {
-  background: linear-gradient(118deg,#542e24,#7d4233 54%,#3a231e);
-  box-shadow: 0 0 0 3px #6e352c88, 0 0 26px #ffae7d65;
-}
-.call-ring {
-  position: absolute; width: 100%; aspect-ratio: 3.5; border: 1px solid var(--call-accent); border-radius: 16px;
-  box-shadow: 0 0 17px var(--call-accent);
-  animation: call-ring var(--call-duration) var(--call-offset) both ease-out;
-}
-@keyframes call-in {
-  0% { transform: translateY(4px) scale(.9); opacity: .72; }
-  16%, 100% { transform: none; opacity: 1; }
-}
-@keyframes call-wait { to { transform: scaleX(0); } }
-@keyframes call-ring {
-  0% { transform: scale(.79); opacity: .7; }
-  57%, 100% { transform: scale(1.15); opacity: 0; }
-}
-@keyframes reach-fade {
-  0%, 76% { opacity: 1; }
-  100% { opacity: 0; visibility: hidden; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .call-plaque, .call-plaque::after { animation: none; }
-  .call-ring { display: none; }
-  .call-effect[data-call="reach"] { animation-timing-function: step-end; }
-}
-
 .front-panel { border-top: 1px solid #bcad84; }
 .front-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 14px;
@@ -910,10 +853,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 /* Studio play controls and Moon's projected 3D table share the same state. */
 #studio-legacy-table { display: contents; }
-#studio-legacy-table[hidden], #moon-layer[hidden], #moon-ceremony[hidden], #flat-table-note[hidden] { display: none; }
-#moon-layer, #moon-canvas, #moon-calls { position: absolute; inset: 0; }
+#studio-legacy-table[hidden], #moon-layer[hidden], #flat-table-note[hidden] { display: none; }
+#moon-layer, #moon-canvas { position: absolute; inset: 0; }
 #moon-canvas canvas { display: block; width: 100%; height: 100%; }
-#moon-calls { pointer-events: none; }
 .game-shell.moon-enabled {
   border-color: #38516a;
   background: #111d2d;
@@ -1103,46 +1045,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .moon-enabled .hand-tile.sel .tile { outline-color: #79d7fb; }
 .moon-enabled .hand-tile.best .tile:not(.dora-tile) { border-color: #b5d0a4; border-bottom-color: #95b177; }
 .moon-enabled .hand-tile .tile.dora-tile { border-bottom-color: #be9a4e; }
-.moon-enabled .call-plaque { color: #fff1d5; background: linear-gradient(115deg, #14263e, #344a62, #19283c); }
-.moon-enabled .call-effect[data-call="reach"] .call-plaque { background: linear-gradient(110deg, #4e2c32, #764638, #36202b); }
-.moon-enabled .call-plaque strong { text-shadow: 0 2px #112438, 0 0 12px var(--call-accent); }
-
-#moon-ceremony {
-  position: absolute;
-  z-index: 4;
-  top: 53%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 3px;
-  width: clamp(175px, 40cqw, 360px);
-  padding: clamp(10px, 2.7cqh, 22px);
-  border-block: 1px solid #e5b777;
-  border-radius: 10px;
-  color: #ffdda9;
-  text-align: center;
-  background: linear-gradient(105deg, #111e30e0, #2e4662f5 53%, #141e30ee);
-  box-shadow: 0 12px 48px #050b1cd6, 0 0 22px #d7aa653d;
-  pointer-events: none;
-  animation: moon-ceremony 880ms both ease-out;
-}
-#moon-ceremony span { font-size: clamp(11px, 1.6cqw, 16px); letter-spacing: .06em; color: #f0dab8; }
-#moon-ceremony strong {
-  font: 750 clamp(27px, 5cqw, 49px)/1.14 var(--serif);
-  letter-spacing: .14em;
-  text-shadow: 0 2px #211725, 0 0 18px #fbc67c6f;
-}
-@keyframes moon-ceremony {
-  0% { opacity: 0; transform: translate(-50%, -45%) scale(.92); }
-  14%, 75% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-50%, -53%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #moon-ceremony { animation: none; }
-}
-
 .quiz-answer { margin-top: .75rem; }
 .quiz-answer h3 { margin: 0 0 .35rem; font-size: .93rem; }
 .quiz-answer-total {

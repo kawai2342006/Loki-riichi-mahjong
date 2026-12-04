@@ -38,7 +38,7 @@ README.md
 
 ## 用 GitHub 網頁更新
 
-桌面動作與攻守比較更新包有五個檔案。已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，一次拖入 `assets/`、`riichi-studio.html` 同 `README.md`。等 Pages 部署成功，再開雀研室。
+已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包內嘅 `assets/`、`riichi-studio.html` 同 `README.md` 一次拖入。等 Pages 部署成功，再開雀研室。
 
 如果由舊單檔 HTML 版升級到資源拆分版，用以下步驟上傳完整更新包。
 
@@ -66,6 +66,7 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.05 | 電腦宣告動作時，由該家牌列前方滑入角色切入框和書法字。榮和依次顯示「和」字、閃電擊中和牌張及翻牌。自摸加上橫幅切入，閃電落到獨立顯示嘅摸牌。翻好手牌後保留至少兩秒，再進入番符流程。 |
 | 2026.12.04 · 桌面與攻守比較 | 書法動作放到牌桌右下方。攻守比較並排列出有效進張、剩餘枚數與放銃風險，並可展開查看 Mortal 評分換算。 |
 | 2026.12.04 | 對局動作改用雀研室書法牌。將雀研室的 CSS、JavaScript、圖片、字體、語音同 Mortal 拆到獨立目錄。HTML 由約 88 MB 降至約 25 KB。 |
 | 既有對局介面 | 最多五個動作分兩排顯示。懸停手牌時顯示進張、剩餘枚數與振聽。 |
@@ -73,3 +74,21 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 | 既有雀研室 | 月見 3D 牌桌、日麻規則、本場與本局練習、可選的番符題。 |
 
 以後每次更新在版本表頂部加一列，同一個 commit 記錄程式變更同版本說明。可從 GitHub 的 **Commits** 檢視歷史，或在 **Releases** 為想保留的版本加標籤。
+
+## 加入角色頭像同切入圖
+
+可以將角色素材放入 `assets/studio/characters/`。在 `riichi-studio.html` 搵到 `id="seat-character-art"`，將原本嘅 `{}` 換成以下格式。座位由 **0 自家、1 下家、2 對家、3 上家** 固定對應。
+
+```json
+{
+  "1": {
+    "avatar": "./assets/studio/characters/character-avatar.webp",
+    "cutIn": "./assets/studio/characters/character-pose.webp",
+    "actions": {
+      "reach": "./assets/studio/characters/character-riichi.webp"
+    }
+  }
+}
+```
+
+`avatar` 係長駐名牌頭像，`cutIn` 係動作特效預設立繪。`actions` 可為 `chi`、`pon`、`daiminkan`、`ankan`、`kakan`、`reach` 或 `tsumo` 指定另一幅圖。透明 PNG 或 WebP 適合切入框。留空會用內置剪影。

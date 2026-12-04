@@ -8,7 +8,7 @@ const MoonStudio = (() => {
   const dial = document.querySelector("#moon-dial");
   const dora = document.querySelector("#moon-dora");
   const dialSeats = Array.from(dial.querySelectorAll(".dial-seat"));
-  const calls = document.querySelector("#moon-calls");
+  const effects = document.querySelector("#seat-effects");
   const description = document.querySelector("#moon-description");
   const seats = Array.from({ length: 4 }, (_, i) => document.querySelector("#moon-seat-" + i));
   const note = document.querySelector("#flat-table-note");
@@ -34,27 +34,32 @@ const MoonStudio = (() => {
     note.hidden = useBoard;
   }
 
-  function boardState(snapshot, call, sortedHand, bonusCount) {
+  function boardState(snapshot, call, winners, sortedHand, bonusCount) {
     const bonus = id => bonusCount(id, snapshot.dora) > 0;
-    const players = snapshot.ps.map((player, seat) => ({
-      hand: sortedHand(player),
-      bonusTiles: new Set(player.hand.filter(bonus)),
-      drawn: player.hand.includes(player.draw) ? player.draw : null,
-      riichi: player.riichi,
-      river: player.river.filter(discard => !discard.called).map(discard => ({
-        tile: discard.id,
-        order: discard.ts,
-        sideways: !!discard.ri,
-        bonus: bonus(discard.id)
-      })),
-      melds: player.melds.slice().reverse().map(meld => ({
-        slots: Art.meldSlots(meld, seat).map(slot => ({
-          ...slot,
-          bonus: !slot.hidden && bonus(slot.id),
-          addedBonus: slot.added != null && bonus(slot.added)
+    const players = snapshot.ps.map((player, seat) => {
+      const winner = winners.get(seat);
+      const hand = winner?.hand ?? sortedHand(player);
+      return {
+        hand,
+        bonusTiles: new Set(hand.filter(bonus)),
+        drawn: winner?.id ?? (player.hand.includes(player.draw) ? player.draw : null),
+        winningTile: winner?.id ?? null,
+        riichi: player.riichi,
+        river: player.river.filter(discard => !discard.called).map(discard => ({
+          tile: discard.id,
+          order: discard.ts,
+          sideways: !!discard.ri,
+          bonus: bonus(discard.id)
+        })),
+        melds: player.melds.slice().reverse().map(meld => ({
+          slots: Art.meldSlots(meld, seat).map(slot => ({
+            ...slot,
+            bonus: !slot.hidden && bonus(slot.id),
+            addedBonus: slot.added != null && bonus(slot.added)
+          }))
         }))
-      }))
-    }));
+      };
+    });
     if (call && call.source != null) {
       const source = players[call.source].river.find(discard => discard.tile === call.id);
       if (source) source.calling = true;
@@ -86,7 +91,8 @@ const MoonStudio = (() => {
       const melds = player.melds.map(meld => meld.slots.flatMap(slot =>
         [slot.hidden ? "蓋牌" : name(slot.id), ...(slot.added == null ? [] : [name(slot.added)])]).join(" "));
       const rows = [row(label + "牌河", river), row(label + "副露", melds)];
-      if (showHands && seat) rows.push(row(label + "手牌", player.hand.map(name)));
+      if (player.winningTile !== null) rows.push(row(label + "和牌手牌", player.hand.map(name)));
+      else if (showHands && seat) rows.push(row(label + "手牌", player.hand.map(name)));
       return rows;
     }));
   }
@@ -116,8 +122,8 @@ const MoonStudio = (() => {
 
   function render(snapshot, options) {
     const {
-      activeSeat, target, call, showHands, lastDiscard, motion, sortedHand, bonusCount,
-      roundLabel, names, number, callMarkup
+      activeSeat, target, call, showHands, winners, reveal, focused, lastDiscard, motion, sortedHand, bonusCount,
+      roundLabel, names, number
     } = options;
     renderCounters(snapshot, activeSeat, roundLabel, names, number);
     if (!wantsBoard()) {
@@ -127,19 +133,22 @@ const MoonStudio = (() => {
     setView(true);
     try {
       if (!board) {
-        board = new MoonVisuals.MahjongBoard(canvasHost, dial, seats, () => {
+        board = new MoonVisuals.MahjongBoard(canvasHost, dial, seats, effects, () => {
           unavailable = true;
           setView(false);
           options.refresh();
         });
       }
-      const frame = JSON.stringify([snapshot, showHands, call?.i, call?.source, call?.id]);
+      const frame = JSON.stringify([snapshot, showHands, call?.i, call?.source, call?.id,
+        Array.from(winners, ([seat, win]) => [seat, win.id]), reveal?.at, focused]);
       if (frame !== lastFrame) {
-        const players = boardState(snapshot, call, sortedHand, bonusCount);
+        const players = boardState(snapshot, call, winners, sortedHand, bonusCount);
         board.update({ players, discardCount: lastDiscard }, {
           discardOrder: motion?.order,
           origin: motion?.origin,
-          showHands
+          showHands,
+          reveal,
+          focused
         });
         describe(players, names, showHands);
         lastFrame = frame;
@@ -157,7 +166,6 @@ const MoonStudio = (() => {
         element.querySelector(".moon-points").textContent = number(player.points);
         element.querySelector(".moon-reach").hidden = !player.riichi;
       });
-      calls.innerHTML = callMarkup;
       return true;
     } catch {
       // A disabled GPU or a lost graphics context must leave the entire game playable.
