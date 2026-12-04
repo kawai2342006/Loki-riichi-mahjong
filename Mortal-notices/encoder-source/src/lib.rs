@@ -37,11 +37,12 @@ pub extern "C" fn reserve_input(length: usize) -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn encode(at_kan_select: bool) -> usize {
+pub extern "C" fn encode(at_kan_select: bool, seat: u8) -> usize {
     BUFFERS.with_borrow_mut(|buffers| {
         let result = (|| -> anyhow::Result<_> {
+            anyhow::ensure!(seat < 4, "invalid Mortal seat");
             let events: Vec<mjai::Event> = serde_json::from_slice(&buffers.input)?;
-            let mut state = state::PlayerState::new(0);
+            let mut state = state::PlayerState::new(seat);
             for (index, event) in events.iter().enumerate() {
                 use anyhow::Context;
                 state.update(event).with_context(|| format!("mjai event {index}"))?;
