@@ -1,7 +1,8 @@
 雀研室 · Mortal v4
 
-遊玩時請用瀏覽器打開 riichi-studio.html。
-Mortal 的局面編碼、模型權重及 WebAssembly 推論環境已內嵌。
+遊玩時請用 GitHub Pages 或本機 HTTP 網址開啟 riichi-studio.html。
+Mortal 的局面編碼、模型權重及 WebAssembly 推論環境位於 assets/studio/mortal/。
+模型分成兩個 .bin 檔案，依檔名順序串接後可核對以下 SHA-256。
 
 Mortal-S42 v4 ONNX weights
 https://huggingface.co/xzhe121/Mortal-S42-onnx
@@ -17,4 +18,4 @@ RUSTFLAGS="-Clink-arg=-zstack-size=4194304" cargo build --release --target wasm3
 
 ONNX Runtime Web 1.22.0
 https://github.com/microsoft/onnxruntime/tree/v1.22.0
-The accompanying notices apply to the embedded ONNX Runtime code.
+The accompanying notices apply to the bundled ONNX Runtime code.

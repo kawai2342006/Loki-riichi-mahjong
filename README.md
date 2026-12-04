@@ -1,0 +1,70 @@
+# Loki Riichi Mahjong
+
+| 入口 | 用途 |
+| --- | --- |
+| [點和](https://kawai2342006.github.io/Loki-riichi-mahjong/) | 日麻點數計算、番符練習、牌桌主題 |
+| [雀研室](https://kawai2342006.github.io/Loki-riichi-mahjong/riichi-studio.html) | 四人日麻練習、Mortal 分析、牌譜回顧與重做 |
+
+對局同牌譜保存在目前瀏覽器。用同一個 Pages 網址更新檔案，可以繼續讀取原有存檔。
+
+## 專案結構
+
+```text
+index.html                   點和首頁
+riichi-studio.html           雀研室入口
+assets/
+  themes/                    點和現有主題
+  studio/
+    css/
+      studio.css             雀研室主題、牌桌和面板
+      actions.css            吃、碰、杠、和、自摸、跳過和立直按鈕
+    js/
+      game.js                日麻規則、設定、對局、牌譜與操作介面
+      table-3d.js            Three.js 牌桌和牌面渲染
+      table-view.js          對局及回顧畫面與牌桌同步
+      results.js             和牌結算、音效與演出
+      mortal-client.js       牌譜轉換與瀏覽器推論請求
+    images/                  牌面、紋理、結算圖與網站圖示
+    fonts/                   本機字體及新增書法字體的授權
+    audio/                   日語語音和結算音效
+    mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
+Mortal-notices/              Mortal 與 ONNX Runtime 授權、來源及建置說明
+README.md
+```
+
+要改對局按鈕配色或位置，先睇 `assets/studio/css/actions.css`。要改按鈕出現條件或顯示字樣，睇 `assets/studio/js/game.js` 中的 `battleMoves`。
+
+雀研室維持靜態網頁，無需打包或架設分析伺服器。Mortal-S42 v4 用現有模型權重在瀏覽器推論。需要 AI 評分或 Mortal 型對手時，Worker 先讀取兩個模型分件，首次分析需等候下載。模型分件、解碼器和 ONNX Runtime 應一併更新。詳見 [Mortal 授權及模型來源](Mortal-notices/NOTICE-STUDIO.txt)。
+
+## 用 GitHub 網頁更新
+
+1. 解壓更新包。在本機先將 `assets/studio/audio/` 暫時移到解壓後資料夾以外。
+2. 在 GitHub 儲存庫的根目錄按 **Add file → Upload files**，拖入解壓後的 `assets/` 和 `Mortal-notices/` 資料夾，提交新增資源與更新說明檔。原有 `assets/themes/` 繼續使用。
+3. 在 GitHub 開啟新建的 `assets/studio/`，再用 **Upload files** 拖入第 1 步移出的整個 `audio/` 資料夾。提交後確認有 `assets/studio/audio/`。
+4. 返回根目錄，最後上傳 `riichi-studio.html` 同 `README.md`，提交更新。可以用簡短的提交訊息，例如 `雀研室 2026.12.04 · 書法按鈕與資源拆分`。
+5. 到 **Actions** 等候 Pages 部署成功，再開 [雀研室](https://kawai2342006.github.io/Loki-riichi-mahjong/riichi-studio.html) 試玩。若仍見到舊畫面，可強制重新整理一次。
+
+分開上傳是因為 GitHub 網頁每次可上傳 100 個檔案，每個檔案最多 25 MiB。更新包內的模型已經分件。[GitHub 上傳說明](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
+
+現有 Pages 網址可照用。若日後需要重新設定，到 **Settings → Pages**，選 **Deploy from a branch**，指定 `main` 同 `/(root)`。[GitHub Pages 設定說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+## 本機試玩
+
+將更新包解壓合併入完整專案。打開終端機並切換到專案根目錄，執行以下指令。
+
+```sh
+python3 -m http.server 8000
+```
+
+Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](http://localhost:8000/riichi-studio.html)。本機 HTTP 網址可載入 Mortal Worker 同模型。試玩完可按 `Ctrl+C` 停止伺服器。
+
+## 版本記錄
+
+| 版本 | 更新 |
+| --- | --- |
+| 2026.12.04 | 對局動作改用雀研室書法牌。將雀研室的 CSS、JavaScript、圖片、字體、語音同 Mortal 拆到獨立目錄。HTML 由約 88 MB 降至約 25 KB。 |
+| 既有對局介面 | 最多五個動作分兩排顯示。懸停手牌時顯示進張、剩餘枚數與振聽。 |
+| 既有牌譜與分析 | 保留最近五場牌譜。按局、巡、步回顧，可自動播放。加入 Mortal 型對手、局後重做和攻守比較。 |
+| 既有雀研室 | 月見 3D 牌桌、日麻規則、本場與本局練習、可選的番符題。 |
+
+以後每次更新在版本表頂部加一列，同一個 commit 記錄程式變更同版本說明。可從 GitHub 的 **Commits** 檢視歷史，或在 **Releases** 為想保留的版本加標籤。
