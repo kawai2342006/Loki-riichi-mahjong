@@ -1741,11 +1741,12 @@ const StudioWin = (() => {
   }
   function seatEffect(i,kind){
     const art=characterArt[i];
-    if(kind==="ron" || kind==="tsumo")return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'"><strong>'+
-      (kind==="ron"?"和":"自摸")+'</strong></div>';
-    return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'"><div class="seat-cut-in"><i></i>'+
-      portrait(art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+
-      '</div><strong>'+Game.kindName(kind)+'</strong></div>';
+    const call=kind!=="ron" && kind!=="tsumo";
+    const label=kind==="ron"?"和":Game.kindName(kind);
+    const cutIn=call?'<div class="seat-cut-in"><i></i>'+
+      portrait(art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+'</div>':"";
+    return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'">'+cutIn+
+      '<strong data-lettering="'+label+'">'+label+'</strong></div>';
   }
   function tsumoCutIn(i){
     const art=characterArt[i];

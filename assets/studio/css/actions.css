@@ -25,13 +25,38 @@
   grid-template-columns: repeat(3,minmax(0,1fr));
   gap: clamp(3px,.9cqh,9px) clamp(4px,1.1cqw,16px);
 }
+.live-move, .seat-effect {
+  --accent: #a8bbc8;
+  --tone: #526578;
+  --letter-top: #fffcf2;
+  --letter-bottom: #c3cedb;
+  --outline: #182137;
+}
+.live-move[data-kind="chi"], .seat-effect[data-kind="chi"] {
+  --accent: #86edba; --tone: #1f9474;
+  --letter-top: #f0fff0; --letter-bottom: #a3e4ad; --outline: #133e32;
+}
+.live-move[data-kind="pon"], .seat-effect[data-kind="pon"] {
+  --accent: #88e1ff; --tone: #268db9;
+  --letter-top: #f3feff; --letter-bottom: #91dff6; --outline: #10334d;
+}
+.live-move[data-kind="kan"], .seat-effect[data-kind$="kan"] {
+  --accent: #d7abff; --tone: #8557b5;
+  --letter-top: #fff4ff; --letter-bottom: #e7afea; --outline: #3f2059;
+}
+.live-move[data-kind="reach"], .live-move[data-kind="nine"], .seat-effect[data-kind="reach"] {
+  --accent: #ffd38a; --tone: #a97631;
+  --letter-top: #fff6d5; --letter-bottom: #ffcf7a; --outline: #592c1c;
+}
+.live-move[data-kind="ron"], .seat-effect[data-kind="ron"] {
+  --accent: #fcbc78; --tone: #c24738;
+  --letter-top: #fff4c4; --letter-bottom: #fcb968; --outline: #651e2d;
+}
+.live-move[data-kind="tsumo"], .seat-effect[data-kind="tsumo"] {
+  --accent: #ff9fae; --tone: #a24170;
+  --letter-top: #fff2db; --letter-bottom: #fda6b8; --outline: #602647;
+}
 .live-move {
-  --band-light: #5b6471;
-  --band-dark: #2a3342;
-  --edge: #a3afb8;
-  --letter-top: #fffdf3;
-  --letter-bottom: #ded3bb;
-  --outline: #27272e;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -59,71 +84,51 @@
 }
 .live-move::before {
   z-index: -2;
-  inset: 37% 1% 4% 1%;
-  clip-path: polygon(0 28%,14% 14%,96% 1%,92% 17%,11% 30%,16% 78%,100% 73%,94% 89%,9% 100%);
-  background: linear-gradient(155deg,var(--edge),var(--band-light) 65%,var(--band-dark));
+  inset: 4% -1% 1%;
+  rotate: -3deg;
+  background: url("../images/actions/moon-lacquer.webp") center / 100% 163% no-repeat;
 }
 .live-move::after {
   z-index: -1;
-  inset: 29% 0 10% 7%;
-  clip-path: polygon(0 36%,23% 17%,88% 0,99% 72%,91% 92%,10% 96%);
-  background:
-    linear-gradient(152deg,transparent 26%,#fff3 27%,transparent 28% 57%,#0002 58%,transparent 59%),
-    linear-gradient(158deg,var(--band-light),var(--band-dark) 86%);
+  inset: 23% 10%;
+  rotate: -3deg;
+  background: radial-gradient(ellipse at 50% 36%,var(--tone),transparent 73%);
+  opacity: .7;
 }
 .live-move[data-slot="bottom-left"] { grid-column: 1; }
 .live-move[data-slot="bottom-center"], .live-move[data-slot="top-center"] { grid-column: 2; }
 .live-move[data-slot="bottom-right"], .live-move[data-slot="top-right"] { grid-column: 3; }
 .live-move-grid.has-upper .live-move[data-slot^="bottom-"] { grid-row: 2; }
 
-.live-move[data-kind="chi"] {
-  --band-light:#329578; --band-dark:#145748; --edge:#84ceb3;
-  --letter-top:#f4ffdc; --letter-bottom:#c3f2cc; --outline:#164b3e;
-}
-.live-move[data-kind="pon"] {
-  --band-light:#2d91b1; --band-dark:#1a4c76; --edge:#83daf4;
-  --letter-top:#f7feff; --letter-bottom:#bbebff; --outline:#163a58;
-}
-.live-move[data-kind="kan"] {
-  --band-light:#a46ab6; --band-dark:#593266; --edge:#dca7e6;
-  --letter-top:#fff3ff; --letter-bottom:#f8cde7; --outline:#54295a;
-}
-.live-move[data-kind="reach"], .live-move[data-kind="nine"] {
-  --band-light:#c97d41; --band-dark:#7b4029; --edge:#efbc81;
-  --letter-top:#fff7d3; --letter-bottom:#ffe297; --outline:#70371f;
-}
-.live-move[data-kind="ron"] {
-  --band-light:#be4d36; --band-dark:#771e2e; --edge:#ed9871;
-  --letter-top:#fff5be; --letter-bottom:#ffd472; --outline:#712237;
-}
-.live-move[data-kind="tsumo"] {
-  --band-light:#c8516e; --band-dark:#7d3054; --edge:#e69bb5;
-  --letter-top:#fff6e7; --letter-bottom:#ffcad6; --outline:#732b48;
-}
+.live-move[data-kind="pass"]::before { filter: saturate(.48) brightness(.9); }
 .live-move:hover:not(:disabled) { filter: brightness(1.14) drop-shadow(0 6px 5px #06101aaa); translate: 0 -2px; }
+.live-move:hover:not(:disabled)::after { opacity: 1; }
 .live-move:active:not(:disabled) { translate: 0 1px; }
 .live-move:focus-visible { outline: 2px solid #ffebad; outline-offset: 1px; }
-.live-move.recommended { --edge: #f8d98b; }
+.live-move.recommended::before { filter: brightness(1.12) drop-shadow(0 0 5px #f4cb7577); }
 .live-move.move-active, .live-move[aria-expanded="true"] { outline: 1px solid #eccd90; }
 .live-move:disabled { opacity: .58; cursor: default; }
 
 .move-lettering {
+  font: 400 clamp(1.55rem,4.5cqw,3.55rem)/.97 "Studio Brush",var(--serif),serif;
+  rotate: -5deg;
+  translate: 0 -1px;
+}
+.move-lettering, .seat-effect strong {
   position: relative;
   color: var(--letter-top);
-  font: 400 clamp(1.55rem,4.5cqw,3.55rem)/.97 "Studio Brush",var(--serif),serif;
-  letter-spacing: -.045em;
-  rotate: -6deg;
-  translate: 0 -2px;
-  -webkit-text-stroke: .12em var(--outline);
+  letter-spacing: -.036em;
+  -webkit-text-stroke: .115em var(--outline);
   paint-order: stroke fill;
-  text-shadow: 0 .075em .018em var(--outline),0 .13em .13em #080911ad;
+  text-shadow: 0 -.045em .09em color-mix(in srgb,var(--accent) 55%,transparent),
+    0 .07em .015em var(--outline),0 .12em .17em #071022de;
 }
-.move-lettering::after {
+.move-lettering::after, .seat-effect strong::after {
   content: attr(data-lettering);
   position: absolute;
   inset: 0;
   color: transparent;
-  background: linear-gradient(176deg,var(--letter-top) 24%,var(--letter-bottom) 85%);
+  background: linear-gradient(171deg,var(--letter-top) 13%,var(--letter-top) 39%,var(--letter-bottom) 81%,var(--accent) 97%);
   background-clip: text;
   -webkit-text-stroke: 0;
   text-shadow: none;
@@ -136,10 +141,10 @@
   top: 0;
   padding: .1rem .18rem;
   font-size: .59rem;
-  color: #fff1ce;
-  border: 1px solid #dbc9a478;
-  border-radius: 4px;
-  background: #102030ee;
+  color: #fff6d9;
+  border: 1px solid #b1a47f;
+  border-radius: 4px 4px 2px 4px;
+  background: linear-gradient(#24374e,#0a1628);
   box-shadow: 0 1px 3px #04081360;
 }
 .live-move .action-score small { font-size: .47rem; }
@@ -184,16 +189,13 @@
   pointer-events: none;
 }
 .seat-effect {
-  --accent: #b8e7fb;
-  --ink: #fff6e0;
-  --shadow: #172a47;
   position: absolute;
   left: var(--effect-x);
   top: var(--effect-y);
   translate: -50% -50%;
   isolation: isolate;
   padding: .12em .27em .17em;
-  color: var(--ink);
+  color: var(--letter-top);
   white-space: nowrap;
   font: 400 clamp(24px,4.6cqw,55px)/1 "Studio Brush",var(--serif),serif;
 }
@@ -205,9 +207,6 @@
 .moon-view .seat-effect[data-seat="1"] { --effect-x: var(--seat-1-x,77%); --effect-y: var(--seat-1-y,54%); }
 .moon-view .seat-effect[data-seat="2"] { --effect-x: var(--seat-2-x,50%); --effect-y: var(--seat-2-y,21%); }
 .moon-view .seat-effect[data-seat="3"] { --effect-x: var(--seat-3-x,23%); --effect-y: var(--seat-3-y,46%); }
-.seat-effect[data-kind="chi"] { --accent: #b8ebc9; --shadow: #214d41; }
-.seat-effect[data-kind$="kan"] { --accent: #e8bddf; --shadow: #572b59; }
-.seat-effect[data-kind="reach"] { --accent: #ffcf8c; --shadow: #742c1c; }
 .seat-cut-in {
   --enter-x: 0px;
   --enter-y: -28px;
@@ -219,10 +218,12 @@
   width: clamp(82px,13.4cqw,178px);
   height: clamp(56px,14cqh,112px);
   overflow: hidden;
-  clip-path: polygon(0 21%,86% 0,100% 77%,14% 100%);
+  clip-path: polygon(0 24%,86% 0,100% 79%,14% 100%);
   background:
-    radial-gradient(circle at 58% 36%,var(--accent) 0 2%,transparent 46%),
-    linear-gradient(147deg,var(--accent) 13%,var(--shadow) 18% 73%,#112135 87%);
+    linear-gradient(154deg,transparent 28%,#14233680 90%),
+    url("../images/actions/moon-sweep.webp") left bottom / 92% auto no-repeat,
+    radial-gradient(ellipse at 56% 39%,var(--tone),#17263e 74%);
+  box-shadow: inset 0 1px #fcdfa3bb, inset 0 -2px #c9a66c9e;
   animation: cut-in-appear .92s ease-out both;
 }
 .seat-effect[data-seat="1"] .seat-cut-in {
@@ -240,14 +241,15 @@
 .seat-cut-in i {
   position: absolute;
   inset: 16% 21% -9%;
-  background: radial-gradient(ellipse at 52% 52%,transparent 55%,#fdf5cd56 56% 57%,transparent 59%);
+  background: radial-gradient(ellipse at 52% 52%,transparent 55%,#fdf5cd7a 56% 57%,transparent 59%);
 }
 .seat-cut-in i::before, .seat-cut-in i::after {
   content: "";
   position: absolute;
   left: 50%;
   translate: -50% 0;
-  background: linear-gradient(130deg,#243653,#0d1b30 70%);
+  background: linear-gradient(135deg,#45617b,#172b46 49%,#0c1629 83%);
+  filter: drop-shadow(0 0 3px #fcdfa35c);
 }
 .seat-cut-in i::before {
   top: 6%;
@@ -289,24 +291,21 @@
 }
 .seat-effect::before {
   z-index: -1;
-  inset: 34% -10% 8%;
-  clip-path: polygon(0 42%,15% 19%,85% 0,100% 65%,87% 92%,9% 100%);
-  background: linear-gradient(155deg,var(--accent),var(--shadow) 38% 76%,#102433);
+  inset: 21% -34% 2%;
+  rotate: -5deg;
+  background: url("../images/actions/moon-lacquer.webp") center / 100% 164% no-repeat;
 }
 .seat-effect::after {
   inset: 15% -13%;
-  border: 1px solid var(--accent);
+  border: 1px solid color-mix(in srgb,var(--accent) 81%,transparent);
   border-radius: 55%;
-  box-shadow: 0 0 15px var(--accent),inset 0 0 14px var(--accent);
+  box-shadow: 0 0 15px color-mix(in srgb,var(--accent) 64%,transparent);
   animation: seat-pulse .73s .13s ease-out both;
 }
 .seat-effect strong {
   display: block;
   rotate: -5deg;
   font-weight: 400;
-  -webkit-text-stroke: .1em var(--shadow);
-  paint-order: stroke fill;
-  text-shadow: 0 .07em var(--shadow),0 .09em .19em #0d1221,0 0 .29em var(--accent);
   animation: seat-ink .23s .13s cubic-bezier(.18,.79,.27,1) both;
 }
 @keyframes cut-in-appear {
@@ -355,36 +354,32 @@
 @keyframes cut-in-hide { to { opacity: 0; } }
 
 .seat-effect[data-kind="ron"] {
-  --ink: #fff1b4;
-  --accent: #ffb679;
-  --shadow: #9e3528;
   font-size: clamp(46px,8.4cqw,108px);
 }
-.seat-effect[data-kind="ron"]::before {
-  inset: 2% -50%;
-  clip-path: polygon(0 76%,28% 44%,7% 47%,57% 12%,48% 34%,100% 5%,77% 53%,95% 47%,62% 78%,37% 97%,44% 71%);
-  background: linear-gradient(157deg,#ffbf7a00 14%,#f27439a8 44%,#c9473670 62%,#eb4d2400 86%);
-  animation: ron-trail .48s ease-out both;
+.seat-effect:is([data-kind="ron"],[data-kind="tsumo"])::before {
+  inset: 8% -42% -9%;
+  background: url("../images/actions/moon-sweep.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 7px color-mix(in srgb,var(--tone) 68%,transparent));
+  animation: moon-trail .48s ease-out both;
 }
-.seat-effect[data-kind="ron"]::after {
+.seat-effect:is([data-kind="ron"],[data-kind="tsumo"])::after {
   inset: 11% -38%;
-  border-color: #ffc06b88;
   animation-duration: .41s;
   animation-delay: 0s;
 }
-.seat-effect[data-kind="ron"] strong {
-  animation: ron-word .48s ease-out both;
-  text-shadow: 0 .06em #a64626,0 .12em .2em #32111b,0 0 .27em #efa151;
+.seat-effect:is([data-kind="ron"],[data-kind="tsumo"]) strong {
+  animation: win-word .48s ease-out both;
+  text-shadow: 0 .055em .013em var(--outline),0 .12em .21em #32111b,0 0 .22em var(--accent);
 }
-@keyframes ron-word {
+@keyframes win-word {
   0% { transform: scale(.6); opacity: .55; }
   29% { transform: scale(1.12); opacity: 1; }
   65%, 100% { transform: none; opacity: 1; }
 }
-@keyframes ron-trail {
-  from { opacity: .1; transform: scaleX(.42); }
+@keyframes moon-trail {
+  from { opacity: .2; transform: scaleX(.65); }
   45% { opacity: 1; transform: scaleX(1.09); }
-  to { opacity: .27; transform: scaleX(1.14); }
+  to { opacity: .68; transform: scaleX(1.14); }
 }
 
 .win-impact {
@@ -463,19 +458,11 @@
 }
 
 .seat-effect[data-kind="tsumo"] {
-  --ink: #fff1cb;
-  --accent: #ffc0b8;
-  --shadow: #88394d;
   font-size: clamp(36px,6.8cqw,91px);
 }
 .seat-effect[data-kind="tsumo"]::before {
-  inset: 9% -43%;
-  clip-path: polygon(0 36%,27% 19%,16% 35%,72% 2%,65% 20%,100% 21%,83% 48%,98% 48%,
-    72% 80%,31% 100%,39% 80%,8% 87%,27% 63%,0 57%);
-  background: linear-gradient(160deg,#f7b8ac00 12%,#c75472bb 44%,#a5326866 68%,#f4a77600 88%);
-  animation: ron-trail .5s ease-out both;
+  filter: hue-rotate(-23deg) drop-shadow(0 2px 7px #9f527a9e);
 }
-.seat-effect[data-kind="tsumo"] strong { animation: ron-word .5s ease-out both; }
 
 .tsumo-cut-in {
   --cut-in-x: 46cqw;
@@ -487,12 +474,14 @@
   translate: 0 -50%;
   rotate: -5deg;
   clip-path: polygon(0 16%,84% 0,100% 14%,96% 86%,21% 100%,0 87%);
-  border-block: 2px solid #c2bbe4;
+  border-block: 2px solid #dbbd99;
   overflow: hidden;
   background:
-    repeating-linear-gradient(173deg,transparent 0 9px,#cdd7fe38 10px 11px,transparent 12px 25px),
-    linear-gradient(156deg,#102649 9%,#284d87 31%,#6559a3 55%,#9b83b5 65%,#ffd1bacc 69%,#294671 78%,#132441);
-  box-shadow: inset 0 0 34px #0d163aab;
+    linear-gradient(148deg,#15294d00 29%,#3527485e 67%,#1a2d50a6),
+    url("../images/actions/moon-sweep.webp") left center / 62% 121% no-repeat,
+    repeating-linear-gradient(171deg,transparent 0 17px,#d3d9f42b 18px 19px,transparent 21px 36px),
+    linear-gradient(141deg,#101e3a 9%,#283f67 38%,#685978 67%,#2c3061 80%,#14213b);
+  box-shadow: inset 0 0 28px #0d163ab0;
   animation: tsumo-sweep .72s cubic-bezier(.17,.65,.22,1) both;
 }
 .tsumo-cut-in[data-seat="0"] { --cut-in-x: 0px; --cut-in-y: 32cqh; }
