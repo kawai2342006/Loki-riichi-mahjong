@@ -1276,6 +1276,42 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .tactics-card p { margin: .33rem 0 0; color: #6c5735; font-size: .67rem; }
 .tactics-card .tactics-risk { color: #9b342d; font-weight: 700; }
 </style>
+<style>
+.replay-banner { grid-template-columns: minmax(0,1fr) auto; }
+.replay-top { grid-column: 1 / -1; }
+.replay-top select { flex: 0 1 auto; min-width: min(230px,64%); }
+.replay-top > .btn { margin-left: auto; white-space: nowrap; }
+.replay-note { grid-row: auto; min-width: 0; }
+#replay-transport[hidden] { display: none; }
+#replay-transport {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 2px; margin: 0; padding: .36rem clamp(3px,1cqw,14px);
+  background: #1a2b3a; border-block: 1px solid #526374; color: #f4e5c8;
+}
+.transport-group {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);
+  align-items: stretch; gap: .22rem; padding-inline: .3rem;
+}
+.transport-group + .transport-group { border-left: 1px solid #6b7e9159; }
+.transport-btn, .transport-readout {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 2rem; padding: .2rem; border-radius: 5px; font: 650 clamp(.62rem,1.2cqw,.8rem)/1.2 var(--sans);
+  white-space: nowrap;
+}
+.transport-btn { border: 1px solid #41586d; color: #f8ead1; background: #23394c; cursor: pointer; }
+.transport-btn:hover:not(:disabled) { background: #304d65; border-color: #7290a8; }
+.transport-btn:focus-visible { outline: 2px solid #a9d7ed; outline-offset: 1px; }
+.transport-btn:disabled { color: #9caebd; background: #203040; opacity: .64; cursor: default; }
+.transport-readout { flex-direction: column; gap: .14rem; color: #ffe2a7; background: #142332; font-weight: 750; }
+.transport-readout small { color: #f1d6a7; font-size: .58rem; }
+.transport-play:not(:disabled) { border-color: #a98856; background: #55462e; }
+.transport-play[aria-pressed="true"] { color: #142332; background: #ecd39f; }
+@media (max-width: 570px) {
+  #replay-transport { grid-template-columns: 1fr; row-gap: .18rem; }
+  .transport-group + .transport-group { border-left: 0; border-top: 1px solid #6b7e9144; padding-top: .17rem; }
+  .transport-btn, .transport-readout { font-size: .73rem; min-height: 2.2rem; }
+}
+</style>
 </head>
 <body>
 <header class="mast">
@@ -1351,6 +1387,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <div id="moon-ceremony" hidden aria-hidden="true"><span></span><strong></strong></div>
       </div>
       <div id="front-panel" class="front-panel" aria-label="牌桌前方的動作" hidden></div>
+      <nav id="replay-transport" aria-label="逐巡回顧控制" hidden></nav>
       <div id="hand-panel" class="hand-panel" aria-label="你的手牌"></div>
     </div>
     <div id="coach" class="coach-box"></div>
@@ -12161,6 +12198,9 @@ const MoonVisuals = (() => {
     texture.anisotropy = 4;
     return texture;
   }
+  // A small mip bias retains the fine strokes on foreshortened tile faces.
+  // The cloth and lighting continue to use the standard Three.js shader.
+  const tileMapFragment = Gn2.map_fragment.replace("texture2D( map, vMapUv )", "texture2D( map, vMapUv, -0.45 )");
   function clothArt() {
     const canvas = document.createElement("canvas");
     const size = 1024;
@@ -12255,7 +12295,7 @@ const MoonVisuals = (() => {
       this.trip = null;
       this.raycaster = new cd();
       this.renderer = new La2({ alpha: true, antialias: true, powerPreference: "high-performance" });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      this.faceAnisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
       this.renderer.setClearColor(0, 0);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.autoUpdate = false;
@@ -12354,6 +12394,14 @@ const MoonVisuals = (() => {
       const height = this.host.clientHeight;
       if (!width || !height) return;
       fitCamera(this.camera, width, height);
+      // Supersample the tile faces even on 1x displays. Limit the drawing
+      // buffer for large windows so animations can still run smoothly.
+      const budget = Math.max(1, Math.sqrt(3600000 / (width * height)));
+      const ratio = Math.min(2, budget, Math.max(1.65, window.devicePixelRatio || 1));
+      if (this.pixelRatio !== ratio) {
+        this.renderer.setPixelRatio(ratio);
+        this.pixelRatio = ratio;
+      }
       this.renderer.setSize(width, height, false);
       const center2 = this.spot({ x: 0, y: 0.285, z: 0 });
       const edge = this.spot({ x: 1.55, y: 0.285, z: 0 });
@@ -12394,10 +12442,14 @@ const MoonVisuals = (() => {
         ctx.lineWidth = 3;
         ctx.stroke();
         const texture = makeTexture(canvas);
+        texture.anisotropy = this.faceAnisotropy || 1;
         const material = new wa({
           map: texture, toneMapped: false, alphaTest: 0.5,
           name: "Studio tile " + key + (bonus ? " · dora" : "") + (matched ? " · match" : "")
         });
+        material.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", tileMapFragment);
+        };
         const atlasCell = key < 34 ? key : 34 + [38, 47, 56].indexOf(key);
         let artworkDrawn = false;
         const drawArtwork = () => {
@@ -14056,7 +14108,7 @@ const Game = (() => {
 
 const Replay = (() => {
   "use strict";
-  const limit=20;
+  const limit=5;
   const defaults={analysis:true,show:false,gun:false,threshold:15,speed:500,zoom:150,winSound:true,winQuiz:true};
   const playerFields=["points","style","hand","melds","draw","ban","riichi","riichiAt","ippatsu","temp","lockFuri"];
   const stateFields=["turn","ts","phase","sticks","called","kanCount","rinshan","pending","result","styles","wallSize"];
@@ -14079,7 +14131,7 @@ const Replay = (() => {
     }
     const record=make(r,++data.counter);
     data.records.push(record);
-    data.records=data.records.slice(-limit);
+    data.records=retainMatches(data.records);
     data.r=r;
     return record;
   }
@@ -14087,8 +14139,8 @@ const Replay = (() => {
   function restore(old){
     if(old?.version===2 && old.r?.ps?.length===4 && old.records?.length){
       old.prefs={...defaults,...old.prefs};
-      old.records=old.records.slice(-limit);
       old.records.forEach(rec=>{if(rec.legacy && !Array.isArray(rec.legacy))rec.legacy=[rec.legacy];});
+      old.records=retainMatches(old.records);
       return old;
     }
     const oldRound=old?.version===1 && old.r?.ps?.length===4 ? old.r : null;
@@ -14102,13 +14154,13 @@ const Replay = (() => {
       byRound.get(key).push(item);
     }
     const earlier=byRound.get(roundKey(r));byRound.delete(roundKey(r));
-    const records=[...byRound.values()].slice(1-limit).map((legacy,k)=>({id:k+1,status:"legacy",legacy}));
+    const records=[...byRound.values()].map((legacy,k)=>({id:k+1,status:"legacy",legacy}));
     const counter=records.length+1;
     const partial=!!oldRound && (r.ts!==0 || r.phase!=="turn" || r.called);
     const current=make(r,counter,partial);
     if(earlier?.length)current.legacy=earlier;
     records.push(current);
-    return {version:2,prefs:{...defaults,...old?.prefs},r,records,counter,
+    return {version:2,prefs:{...defaults,...old?.prefs},r,records:retainMatches(records),counter,
       stats:{moves:0,sum:0,diffs:0,...(oldRound?old.stats:{})}};
   }
 
@@ -14156,11 +14208,43 @@ const Replay = (() => {
     return positions;
   }
 
-  function decisions(record){
-    const legacy=record.legacy||[];
-    const own=record.steps?.flatMap(({event},index)=>event.kind==="discard" && event.i===0?[legacy.length+index]:[])||[];
-    return legacy.map((_,index)=>index).concat(own);
+  const matchNumber=record=>record.initial?.serial??record.legacy?.[0]?.snap.serial??1;
+  function matches(records){
+    const groups=new Map();
+    for(const record of records){
+      const serial=matchNumber(record);
+      if(!groups.has(serial))groups.set(serial,{serial,rounds:[]});
+      groups.get(serial).rounds.push(record);
+    }
+    return Array.from(groups.values()).reverse();
   }
+  function retainMatches(records){
+    const recent=new Set(matches(records).slice(0,limit).map(match=>match.serial));
+    return records.filter(record=>recent.has(matchNumber(record)));
+  }
+
+  function turns(record){
+    const checkpoints=[];
+    const mark=(index,number)=>{
+      if(number!==checkpoints.at(-1)?.number)checkpoints.push({index,number});
+    };
+    const legacy=record.legacy??[];
+    legacy.forEach((item,index)=>mark(index,item.turn||Math.max(1,item.snap.ps[0].river.length+1)));
+    if(record.initial){
+      const first=record.initial;
+      let discards=first.ps[0].river.length;
+      mark(legacy.length,Math.max(1,discards+Number(first.phase==="turn" && first.turn===0)));
+      record.steps.forEach(({event},index)=>{
+        if(event.i!==0)return;
+        if(event.kind==="discard")discards++;
+        // A kan replacement draw stays in the same turn. Chi/pon can start a turn
+        // even when the player did not draw from the wall.
+        if(["draw","chi","pon","daiminkan"].includes(event.kind))mark(legacy.length+index+1,discards+1);
+      });
+    }
+    return checkpoints;
+  }
+
   function length(record){return (record.legacy?.length||0)+(record.initial?record.steps.length:-1);}
   function lookup(record,index){
     const legacy=record.legacy?.[index];
@@ -14169,7 +14253,7 @@ const Replay = (() => {
     return {state:frame(record,at),upcoming:record.steps[at]?.event,last:record.steps[at-1]?.event};
   }
 
-  return {limit,defaults,restore,begin,pack,append,frame,differences,decisions,length,lookup};
+  return {limit,defaults,restore,begin,pack,append,frame,differences,matchNumber,matches,turns,length,lookup};
 })();
 
 const Art = (() => {
@@ -14303,7 +14387,7 @@ const StudioWin = (() => {
   catch{data=Replay.restore(null);}
   let r=data.r,record=data.records.at(-1),lastState=Replay.pack(r),saved=true;
   let cursor=null,viewCache=null,decisionCache=null,selected=null,hovered=null,reachPick=false,rankFocus=null,callFocus=null;
-  let reviewRedo=null;
+  let reviewRedo=null,replayPlaying=false,replayTimer;
   let timer,winCeremonyTimer,botWait=null,reachFlash=null,discardMotion=null,ronNotice=null;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
   let modal="",draft=null,mobileOpen=false,confirmReset=false,returnFocus=null,winEffect=null;
@@ -14493,9 +14577,18 @@ const StudioWin = (() => {
     return '<button type="button" class="toggle '+(main?'main':'')+'" role="switch" aria-checked="'+data.prefs[k]+'" aria-label="'+title+'" data-act="toggle" data-k="'+k+'"><span class="leading">'+icon(ico,17)+'</span><span class="toggle-text"><strong>'+title+'</strong><small>'+ex+'</small></span><span class="switch"></span></button>';
   }
   function comparePosition(a,b){return a.id-b.id||a.index-b.index;}
-  function adjacentDiff(dir){
-    if(live())return dir<0?diffs.at(-1):diffs[0];
-    return dir<0?diffs.findLast(p=>comparePosition(p,cursor)<0):diffs.find(p=>comparePosition(p,cursor)>0);
+  const viewedRound=()=>live()?record:findRecord(cursor.id);
+  function roundsForMatch(serial){
+    return data.records.filter(rec=>Replay.matchNumber(rec)===serial);
+  }
+  function reviewDifferences(){
+    const serial=Replay.matchNumber(viewedRound());
+    const ids=new Set(roundsForMatch(serial).map(rec=>rec.id));
+    return diffs.filter(position=>ids.has(position.id));
+  }
+  function adjacentDiff(dir,positions=reviewDifferences()){
+    if(live())return dir<0?positions.at(-1):positions[0];
+    return dir<0?positions.findLast(p=>comparePosition(p,cursor)<0):positions.find(p=>comparePosition(p,cursor)>0);
   }
   function practicePanel(title,scope,stats,note=""){
     return '<section class="side-sec practice-stats '+scope+'"><h2 class="side-heading">'+icon("meter")+title+'</h2>'+
@@ -14503,40 +14596,43 @@ const StudioWin = (() => {
       '<div class="metric"><span>平均評分</span><strong>'+(stats.moves?(stats.average??Math.round(stats.sum/stats.moves)):'—')+'</strong></div></div>'+
       (note?'<p class="practice-note">'+note+'</p>':'')+'</section>';
   }
-  function roundStats(rec){
-    const grades=(rec.steps??[]).map(step=>step.event.grade).filter(item=>Number.isFinite(item?.score));
+  function historyStats(rounds){
+    const grades=rounds.flatMap(rec=>(rec.steps??[]).map(step=>step.event.grade)).filter(item=>Number.isFinite(item?.score));
     const mortal=grades.filter(item=>item.engine==="mortal-v4");
     const older=!mortal.length && !live() && grades.length;
     const stats=older
       ? {moves:grades.length,sum:grades.reduce((sum,item)=>sum+item.score,0)}
       : modelSummary(mortal.length,mortal.reduce((sum,item)=>sum+item.fraction,0));
-    return {stats,note:older?"舊版手寫評分。":rec.partial || rec.legacy?.length?"僅計完整記錄的決定。":"Mortal-S42 · v4"};
+    return {stats,note:older?"舊版手寫評分。":rounds.some(rec=>rec.partial || rec.legacy?.length)?"僅計完整記錄的決定。":"Mortal-S42 · v4"};
   }
   function side(){
-    const number=diffs.length,currentDiff=diffs.findIndex(p=>!live() && !reviewQuestion() && comparePosition(p,cursor)===0);
-    const savedRounds=data.records.length;
+    const positions=reviewDifferences(),number=positions.length;
+    const currentDiff=positions.findIndex(p=>!live() && !reviewQuestion() && comparePosition(p,cursor)===0);
+    const savedMatches=Replay.matches(data.records).length;
     const parts=[];
     parts.push('<section class="side-sec"><h2 class="side-heading">'+icon("sliders")+'練習輔助</h2>'+
       switchRow("analysis","分析模式","評分、有效牌及放銃風險","analyse",true)+
       switchRow("show","顯示對手手牌","公開其餘三家的手牌","eye")+
       switchRow("gun","銃牌提示","標記對手可以榮和的牌","danger")+'</section>');
     const differenceState=currentDiff>=0
-      ?'差異 '+(currentDiff+1)+'／'+number+'　·　差 '+diffs[currentDiff].gap+' 分'
+      ?'差異 '+(currentDiff+1)+'／'+number+'　·　差 '+positions[currentDiff].gap+' 分'
       :number?'記錄分差達 '+data.prefs.threshold+' 分的選擇':'目前沒有分差達 '+data.prefs.threshold+' 分的選擇';
-    parts.push('<section class="side-sec"><h2 class="side-heading">'+icon("history")+'牌譜回顧<span class="count">'+savedRounds+' / '+Replay.limit+'</span></h2>'+
+    parts.push('<section class="side-sec"><h2 class="side-heading">'+icon("history")+'牌譜回顧<span class="count">'+savedMatches+' / '+Replay.limit+' 場</span></h2>'+
       button(live()?"review-current":"return",icon(live()?"history":"back",16)+(live()?"逐巡回顧本局":"返回實戰"),"btn review-main")+
       '<p class="diff-caption">'+differenceState+(number && currentDiff<0?'　·　'+number+' 個':'')+'</p>'+
-      '<div class="history-nav">'+button("prev",icon("left",13)+"上一項差異","btn small",off(!adjacentDiff(-1)))+
-      button("next-review","下一項差異"+icon("right",13),"btn small",off(!adjacentDiff(1)))+'</div></section>');
-    const round=live()?record:findRecord(cursor.id);
-    const summary=roundStats(round);
-    const match=modelSummary(data.stats.mortalMoves??0,data.stats.mortalSum??0);
-    parts.push(practicePanel("本場練習","match-stats",match),
+      '<div class="history-nav">'+button("prev",icon("left",13)+"上一項差異","btn small",off(!adjacentDiff(-1,positions)))+
+      button("next-review","下一項差異"+icon("right",13),"btn small",off(!adjacentDiff(1,positions)))+'</div></section>');
+    const round=viewedRound(),serial=Replay.matchNumber(round);
+    const summary=historyStats([round]);
+    const match=serial===r.serial
+      ? {stats:modelSummary(data.stats.mortalMoves??0,data.stats.mortalSum??0)}
+      : historyStats(roundsForMatch(serial));
+    parts.push(practicePanel("本場練習","match-stats",match.stats,match.note),
       practicePanel("本局練習","round-stats",summary.stats,summary.note));
     $("#sidebar").classList.toggle("expanded",mobileOpen);
     $("#sidebar").innerHTML=button("panel",'<span>'+icon("sliders",15)+'練習面板</span><span>'+(mobileOpen?'收起':'展開')+'</span>',"mobile-panel",' aria-expanded="'+mobileOpen+'"')+
       '<div class="sidecard">'+parts.join('')+'</div><div class="savefoot '+(saved?'':'unavailable')+'">'+
-      icon(saved?"check":"danger",14)+(saved?'本機保留最近 '+Replay.limit+' 局':storageError)+'</div>';
+      icon(saved?"check":"danger",14)+(saved?'本機保留最近 '+Replay.limit+' 場':storageError)+'</div>';
   }
   function heading(v){
     const s=v.snap,total=s.mode==="south"?8:4;
@@ -14651,6 +14747,7 @@ const StudioWin = (() => {
   function startReviewRedo(){
     const v=view(),d=decision(v);
     if(!redoAvailable(v,d))return;
+    stopReplayPlayback();
     reviewRedo={answer:null};
     selected=hovered=null;
     refresh();
@@ -14668,30 +14765,103 @@ const StudioWin = (() => {
   function reviewBar(v){
     if(live()){$("#review-banner").innerHTML="";$("#review-answer").innerHTML="";return;}
     const expanded=$("#review-highlights")?.open;
-    const {rec,legacy,upcoming,last}=v,total=Replay.length(rec),n=cursor.index;
-    const actual=pickedTile(v),jump=Replay.decisions(rec);
+    const {rec,legacy,upcoming,last}=v;
+    const actual=pickedTile(v);
     const base=legacy?"舊版差異局面":rec.partial?"由升級後開始記錄":"起手發牌";
     const after=v.state?.phase==="result"?"本局結算":eventText(last)||base;
     const next=reviewQuestion()?"":actual!==null?"你打出 "+name(key(actual)):eventText(upcoming,true);
     const gap=!reviewQuestion() && upcoming?.grade?.difference?' <span class="replay-gap">差 '+upcoming.grade.gap+' 分</span>':'';
-    const options=data.records.slice().reverse().map(x=>'<option value="'+x.id+'"'+(x.id===rec.id?' selected':'')+'>'+recordLabel(x)+'</option>').join('');
-    const picker='<label class="sr-only" for="replay-round">牌譜局數</label><select id="replay-round" data-field="replay-round">'+options+'</select>';
+    const serial=Replay.matchNumber(rec);
+    const options=Replay.matches(data.records).map(match=>{
+      const state=match.rounds[0].initial??match.rounds[0].legacy[0].snap;
+      const label='第 '+match.serial+' 場 · '+(state.mode==="south"?"半莊戰":"東風戰")+(match.serial===r.serial?' · 目前對局':"");
+      return '<option value="'+match.serial+'"'+(match.serial===serial?' selected':'')+'>'+label+'</option>';
+    }).join('');
+    const picker='<label class="sr-only" for="replay-match">牌譜場次</label><select id="replay-match" data-field="replay-match">'+options+'</select>';
     const top='<div class="replay-top">'+picker+button("return",icon("back",15)+"返回實戰")+'</div>';
-    let controls='',jumps='';
-    if(rec.initial || total){
-      controls='<div class="replay-controls">'+button("replay-first",rec.partial || !rec.initial?"起點":"起手","btn small",off(n===0))+
-        button("replay-step",icon("left",15)+"上一步","btn small",' data-dir="-1"'+off(n===0))+
-        '<label class="replay-range"><span>第 '+n+' / '+total+' 步</span><input type="range" aria-label="牌譜步數" data-field="replay-index" min="0" max="'+total+'" value="'+n+'"'+off(!total)+'></label>'+
-        button("replay-step","下一步"+icon("right",15),"btn small",' data-dir="1"'+off(n===total))+
-        button("replay-end",rec.initial?"局尾":"最後","btn small",off(n===total))+'</div>';
-      jumps='<div class="replay-jumps">'+button("replay-self","上次自家出牌","btn small",' data-dir="-1"'+off(!jump.some(x=>x<n)))+
-        button("replay-self","下次自家出牌","btn small",' data-dir="1"'+off(!jump.some(x=>x>n)))+
-        (v.state?.result?button("result","查看結算","btn small"):"")+'</div>';
-    }
-    $("#review-banner").innerHTML='<section class="review-banner" aria-label="牌譜播放控制">'+top+controls+
-      '<div class="replay-note"><b>'+after+'</b>'+(next?' <span>'+next+'</span>':'')+gap+'</div>'+jumps+'<div id="review-study"></div></section>';
+    const result=v.state?.result?button("result","查看結算"):"";
+    $("#review-banner").innerHTML='<section class="replay-banner" aria-label="牌譜場次與重點">'+top+
+      '<div class="replay-note"><b>'+after+'</b>'+(next?' <span>'+next+'</span>':'')+gap+'</div>'+result+'<div id="review-study"></div></section>';
     paintReviewStudy(v,decision(v),expanded);
   }
+
+  function replayTargets(rec,index){
+    const rounds=roundsForMatch(Replay.matchNumber(rec));
+    const round=rounds.indexOf(rec);
+    const turns=Replay.turns(rec);
+    const turn=turns.findLastIndex(point=>point.index<=index);
+    return {rounds,round,turns,turn};
+  }
+
+  function transportFocus(action,dir){
+    const selector='#replay-transport [data-act="'+action+'"]'+(dir?'[data-dir="'+dir+'"]':'')+':not(:disabled)';
+    $(selector)?.focus({preventScroll:true});
+  }
+
+  function reviewTransport(v){
+    const host=$("#replay-transport");
+    host.hidden=live();
+    if(live()){host.replaceChildren();return;}
+    const focused=host.contains(document.activeElement)?document.activeElement.dataset:null;
+    const {rec,snap}=v,n=cursor.index;
+    const {rounds,round,turns,turn}=replayTargets(rec,n),end=Replay.length(rec);
+    const jump=(action,label,dir,disabled)=>button(action,label,"transport-btn",' data-dir="'+dir+'"'+off(disabled));
+    const readout=(text,note="")=>'<span class="transport-readout">'+text+(note?'<small>'+note+'</small>':'')+'</span>';
+    const group=(label,body)=>'<div class="transport-group" role="group" aria-label="'+label+'">'+body+'</div>';
+    const roundName=WINDS[Math.floor(snap.kyoku/4)]+(snap.kyoku%4+1)+"局";
+    host.innerHTML=
+      group("按局",jump("replay-round","上一局",-1,round<=0)+readout(roundName,snap.honba?snap.honba+" 本場":"")+
+        jump("replay-round","下一局",1,round>=rounds.length-1))+
+      group("按巡",jump("replay-turn","上一巡",-1,turn<=0)+readout("第 "+(turns[turn]?.number??1)+" 巡")+
+        jump("replay-turn","下一巡",1,turn>=turns.length-1))+
+      group("按步",jump("replay-step","上一步",-1,n<=0)+
+        button("replay-play",(replayPlaying?'暫停':'自動播放'),"transport-btn transport-play",
+          ' aria-pressed="'+replayPlaying+'"'+off(end<=0 || reviewQuestion()))+
+        jump("replay-step","下一步",1,n>=end));
+    if(focused?.act)transportFocus(focused.act,focused.dir);
+  }
+
+  function stopReplayPlayback(){
+    clearTimeout(replayTimer);
+    replayPlaying=false;
+  }
+
+  function scheduleReplayPlayback(){
+    clearTimeout(replayTimer);
+    if(!replayPlaying || live() || modal)return;
+    const step=cursor;
+    replayTimer=setTimeout(()=>{
+      if(replayPlaying && step===cursor && !modal)goReplay(step.id,step.index+1,null,true);
+    },650);
+  }
+
+  function toggleReplayPlayback(){
+    if(live() || modal || reviewQuestion())return;
+    const end=Replay.length(findRecord(cursor.id));
+    if(end<=0)return;
+    if(replayPlaying)stopReplayPlayback();
+    else{
+      replayPlaying=true;
+      if(cursor.index>=end){goReplay(cursor.id,0,{act:"replay-play"},true);return;}
+    }
+    reviewTransport(view());scheduleReplayPlayback();
+  }
+
+  function navigateReplay(action,dir){
+    if(live())return;
+    const {id,index}=cursor,rec=findRecord(id);
+    const focus={act:action,dir};
+    if(action==="replay-step"){goReplay(id,index+dir,focus);return;}
+    const {rounds,round,turns,turn}=replayTargets(rec,index);
+    if(action==="replay-round"){
+      const next=rounds[round+dir];
+      if(next)goReplay(next.id,0,focus);
+    }else{
+      const next=turns[turn+dir];
+      if(next)goReplay(id,next.index,focus);
+    }
+  }
+
   function sortedHand(p){
     const tiles=p.hand.filter(id=>id!==p.draw).sort((a,b)=>type(a)-type(b) || Number(MJ.red(a))-Number(MJ.red(b)) || a-b);
     if(p.draw!==null && p.hand.includes(p.draw))tiles.push(p.draw);
@@ -15022,9 +15192,10 @@ const StudioWin = (() => {
     const wait=live()?waitForBot(d):null;
     document.documentElement.style.setProperty("--ui-scale",data.prefs.zoom/100);
     document.documentElement.style.setProperty("--dora-offset",-(Date.now()%3600)+"ms");
-    side();heading(v);reviewBar(v);table(v,wait);front(v,d);hand(v,d);coaching(v,d);
+    side();heading(v);reviewBar(v);table(v,wait);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
     updateDiscardTooltip(v,d);
     schedule(wait,d);
+    scheduleReplayPlayback();
   }
   function schedule(wait,d){
     if(modal || !live())return;
@@ -15127,26 +15298,20 @@ const StudioWin = (() => {
     markModelGrade(event,d,attempt);
     changed(event);
   }
-  function goReplay(id,index=0,focusAct=null){
+  function goReplay(id,index=0,focusAct=null,automatic=false){
     const rec=findRecord(id);if(!rec)return;
     if(modal)hideModal();
-    const n=Math.max(0,Math.min(index,Replay.length(rec)));
+    const end=Replay.length(rec),n=Math.max(0,Math.min(index,end));
+    if(!automatic || n===end)stopReplayPlayback();
     cursor={id,index:n};reviewRedo=null;invalidate();refresh();
     if(focusAct){
       const selector='[data-act="'+focusAct.act+'"]'+(focusAct.dir?'[data-dir="'+focusAct.dir+'"]':'')+':not(:disabled)';
       document.querySelector(selector)?.focus({preventScroll:true});
     }
-    feedback("牌譜"+recordLabel(rec)+"，第 "+n+" 步");
-  }
-  function navigateReplay(dir,own=false,focusAct=null){
-    if(live())return;
-    const rec=findRecord(cursor.id),idx=cursor.index;
-    if(!own){goReplay(rec.id,idx+dir,focusAct);return;}
-    const self=Replay.decisions(rec);
-    const next=dir<0?self.findLast(x=>x<idx):self.find(x=>x>idx);
-    if(next!==undefined)goReplay(rec.id,next,focusAct);
+    if(!automatic)feedback("牌譜"+recordLabel(rec)+"，第 "+n+" 步");
   }
   function exitReplay(){
+    stopReplayPlayback();
     cursor=null;reviewRedo=null;invalidate();refresh();
     feedback(r.phase==="result"?"已返回本局結算":"已返回對局");
   }
@@ -15156,6 +15321,7 @@ const StudioWin = (() => {
       which=record.quizReveal===(record.quizAnswered??0)?"win-answer":"win-quiz";
     }
     modal=which;pauseSchedule();closeDiscardTooltip();
+    if(replayPlaying){stopReplayPlayback();reviewTransport(view());}
     if(which==="settings"){draft={...data.prefs,mode:r.mode,styles:r.styles.slice()};confirmReset=false;}
     if(which==="compare"){
       const picked=pickedTile(view())??tileSelection();
@@ -15199,14 +15365,14 @@ const StudioWin = (() => {
       '<p>開啟後，可作答或放棄並查看拆解。關閉後，和牌字效播完便會顯示結算。</p>'+
       '<h3>顯示與牌譜</h3><div class="form-row"><label for="zoom">介面縮放</label><select id="zoom" data-field="zoom">'+zoom+'</select></div>'+
       '<div class="form-row"><label for="threshold">新動作的分差門檻</label><select id="threshold" data-field="threshold">'+threshold+'</select></div>'+
-      '<p>本機保留最近 '+Replay.limit+' 局，包含進行中的一局。每局完整記錄，並可從左側面板跳轉至有分差的動作。</p>'+
-      (diffs.length?button("export",icon("download",14)+"匯出差異摘要 CSV"):"")+
+      '<p>本機保留最近 '+Replay.limit+' 場，包含進行中的一場。回顧與差異跳轉以選定場次為範圍。</p>'+
+      (reviewDifferences().length?button("export",icon("download",14)+"匯出差異摘要 CSV"):"")+
       (confirmReset?'<div class="alert">開始新對局將結束目前的對局。已記錄的牌譜可在回顧中查看。</div>':'')+
       '<div class="dialog-actions">'+save+'</div>';
   }
   function rules(){
     const rule=(head,body,open=false)=>'<details class="rule-item" '+(open?'open':'')+'><summary>'+head+'</summary><p>'+body+'</p></details>';
-    return rule("出牌與回顧","鼠標懸停手牌會選牌，單擊即打出。觸控點兩次，亦可用方向鍵選牌，按 Enter 打出。可用的鳴牌及和牌選項會顯示在手牌前方。逐巡回顧會暫停對局，可用「上一步／下一步」查看四家的行動。",true)+
+    return rule("出牌與回顧","鼠標懸停手牌會選牌，單擊即打出。觸控點兩次，亦可用方向鍵選牌，按 Enter 打出。可用的鳴牌及和牌選項會顯示在手牌前方。逐巡回顧會暫停對局。選定場次後，可以按局、按自家巡目或按步查看四家的行動，也可自動播放至當局結束。",true)+
       rule("東風戰、半莊戰與終局","每局重新隨機洗牌，每場開始時四家各有 25,000 點。東風戰為東一局至東四局。半莊戰為東一局至南四局。莊家和牌或荒牌流局時聽牌則連莊。有玩家持點低於零時，對局結束。最後一局，莊家在和牌或流局聽牌後位列首位，則結束對局。同分按開局座次排名。終局供託由首位玩家收取。")+
       rule("立直、振聽與和牌","支援吃、碰、三種槓、榮和、自摸、搶加槓及國士無雙搶暗槓。和牌須至少有一役。門前聽牌、持有至少 1,000 點且牌山尚餘至少 4 張牌時，可宣告立直。立直後可摸切，牌形與聽張均維持時也可暗槓。振聽仍可自摸。放棄可完成手牌的捨牌後，同巡振聽持續至下一次摸牌或鳴牌。立直後放棄和牌則振聽至本局結束。")+
       rule("番符計算練習","榮和或自摸後，請根據和牌手牌及牌局資訊填寫番數和符數。兩項答案均正確後，會播放和牌演出並顯示結算。選擇「放棄並看答案」可查看番數、符數及拆解。雙響時，依序處理兩位和牌者的題目。可在「對局設定」關閉番符計算練習。")+
@@ -15214,7 +15380,7 @@ const StudioWin = (() => {
       rule("流局與副露","荒牌流局時，未聽牌者合共支付 3,000 點，由聽牌者平分。四家均聽牌或均未聽牌時，點數不變。流局滿貫要求維持門前，且牌河全為未被鳴取的么九牌。九種九牌可主動宣告流局。四風連打、四家立直、三家和牌，以及多家合共四槓後無人榮和，均會造成途中流局。禁止食替，槓寶牌於槓後翻開。")+
       rule("副露橫牌的位置","從鳴牌者的視角看，取自上家、對家及下家的牌分別橫放在左側、中間及右側。加槓時，第四張牌橫疊在原有橫牌上。暗槓的兩端牌面朝下。")+
       rule("評分方式",scoreScale+scoreFactors)+
-      rule("輔助功能與本機紀錄","出牌與動作評分僅根據自家手牌及公開資訊。紅色「銃」標記會另行核對對手手牌、役及振聽狀態。選取手牌後，四家牌河中的同種牌會以藍色標示，赤五與普通五視為同種。寶牌及赤五會有金色光效。被吃、碰或大明槓取走的牌會移到副露區。本機保留最近 20 局的完整記錄。使用相同瀏覽器及檔案位置，即可繼續對局。")+
+      rule("輔助功能與本機紀錄","出牌與動作評分僅根據自家手牌及公開資訊。紅色「銃」標記會另行核對對手手牌、役及振聽狀態。選取手牌後，四家牌河中的同種牌會以藍色標示，赤五與普通五視為同種。寶牌及赤五會有金色光效。被吃、碰或大明槓取走的牌會移到副露區。本機按場保存牌譜，最多保留最近 5 場。使用相同瀏覽器及檔案位置，即可繼續對局。")+
       '<details class="rule-item"><summary>字體授權</summary><pre class="licence" id="license-text"></pre></details>';
   }
   function detail(v,d){
@@ -15388,7 +15554,7 @@ const StudioWin = (() => {
   function csv(){
     const quote=xs=>xs.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',');
     const lines=[["場次","局","本場","步","實際選擇","評分","建議","分差"]];
-    for(const p of diffs){
+    for(const p of reviewDifferences()){
       const rec=findRecord(p.id),value=Replay.lookup(rec,p.index),old=value.legacy,state=old?.snap||rec.initial,e=value.upcoming;
       if(old){
         const row=old.rank.find(x=>x.k===key(old.picked));
@@ -15405,6 +15571,7 @@ const StudioWin = (() => {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   function begin(next,newMatch=false){
+    stopReplayPlayback();
     r=next;record=Replay.begin(data,r);lastState=Replay.pack(r);cursor=null;reviewRedo=null;
     botWait=null;queuedReply=null;reachFlash=null;ronNotice=null;
     diffs=Replay.differences(data.records);
@@ -15544,9 +15711,6 @@ const StudioWin = (() => {
   document.addEventListener("input",ev=>{
     const e=ev.target;
     if(e.dataset.field==="speed" && draft){draft.speed=+e.value;$("#speed-value").textContent=formatSpeed(draft.speed);}
-    if(e.dataset.field==="replay-index"){
-      e.closest(".replay-range").querySelector("span").textContent="第 "+e.value+" / "+e.max+" 步";
-    }
   });
   document.addEventListener("change",ev=>{
     if(quizLocked())return;
@@ -15554,9 +15718,10 @@ const StudioWin = (() => {
     if(k==="style")draft.styles[+e.dataset.idx]=e.value;
     if(k==="winQuiz" && draft)draft.winQuiz=e.checked;
     if(k==="threshold" || k==="speed" || k==="zoom")draft[k]=+e.value;
-    if(k==="replay-round"){goReplay(+e.value);$("#replay-round")?.focus({preventScroll:true});}
-    if(k==="replay-index" && !live()){
-      goReplay(cursor.id,+e.value);document.querySelector('[data-field="replay-index"]')?.focus({preventScroll:true});
+    if(k==="replay-match" && !live()){
+      const first=roundsForMatch(+e.value)[0];
+      if(first)goReplay(first.id);
+      $("#replay-match")?.focus({preventScroll:true});
     }
   });
   document.addEventListener("submit",ev=>{
@@ -15606,11 +15771,8 @@ const StudioWin = (() => {
       case "review-redo":startReviewRedo();break;
       case "review-cancel":reviewRedo=null;refresh();break;
       case "return":exitReplay();break;
-      case "replay-first":if(!live())goReplay(cursor.id);break;
-      case "replay-end":if(!live())goReplay(cursor.id,Replay.length(findRecord(cursor.id)));break;
-      case "replay-step":case "replay-self":{
-        const dir=+el.dataset.dir;navigateReplay(dir,a==="replay-self",{act:a,dir});break;
-      }
+      case "replay-round":case "replay-turn":case "replay-step":navigateReplay(a,+el.dataset.dir);break;
+      case "replay-play":toggleReplayPlayback();break;
       case "advance":{
         const next=live()?Game.next(r):null;if(next)begin(next);break;
       }
