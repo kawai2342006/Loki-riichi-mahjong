@@ -1191,26 +1191,31 @@ const StudioWin = (() => {
   const resultTitle=end=>({"自摸和了":"自摸","雙響和了":"雙響榮和"}[end.title]||end.title);
   const num=n=>String(n);
   const storageKey="riichi-studio-offline-v1";
+  const testMode=new URLSearchParams(location.search).get("test")==="1";
   const actionLabel=k=>k==="pass-turn"?"照常出牌":Game.kindName(k);
   const callDuration=1000,winFlipDuration=420,winHoldDuration=2100;
   const winWordDuration=500,winStrikeDuration=340,tsumoCutInDuration=720,tsumoFocusDuration=190;
   const scoreScale="評分使用 Mortal-S42（v4）。同一手的選擇中，最高 Q 值換算為 100 分，最低為 0 分，其餘按比例四捨五入。全部 Q 值相同時，各選擇均為 100 分。練習評分為標準化 Q 值的平均再平方乘 100。";
   const scoreFactors="向聽、有效牌及放銃風險是雀研室另行計算的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
-  function botAnnouncement(event){
-    if(!(event.i>0))return null;
+  function callAnnouncement(event){
+    if(!Number.isInteger(event.i) || event.i<0 || event.i===0 && !testMode)return null;
     if(event.kind==="declare-kan")return {...event,kind:event.method};
     if(event.kind==="discard" && event.reach)return {...event,kind:"reach"};
     return ["chi","pon","daiminkan"].includes(event.kind)?event:null;
   }
   const storageError="瀏覽器目前無法儲存本局";
   let data;
-  try{data=Replay.restore(JSON.parse(localStorage.getItem(storageKey)||"null"));}
-  catch{data=Replay.restore(null);}
+  if(testMode)data=Replay.restore(null);
+  else{
+    try{data=Replay.restore(JSON.parse(localStorage.getItem(storageKey)||"null"));}
+    catch{data=Replay.restore(null);}
+  }
   let r=data.r,record=data.records.at(-1),lastState=Replay.pack(r),saved=true;
   let cursor=null,viewCache=null,decisionCache=null,selected=null,hovered=null,reachPick=false,rankFocus=null,callFocus=null;
   let reviewRedo=null,replayPlaying=false,replayTimer;
   let moveVariant=null,ownOptionsSkipped=false;
   let timer,botWait=null,callFlash=null,winReveal=null,discardMotion=null,ronNotice=null;
+  let testKind="pon",testRun=null,testTimer;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
   let modal="",draft=null,mobileOpen=false,confirmReset=false,returnFocus=null,winEffect=null;
   let diffs=Replay.differences(data.records);
@@ -1224,6 +1229,7 @@ const StudioWin = (() => {
   const fmtRound=v=>"第 "+v.serial+" 場 · "+roundText(v)+(v.honba?" · "+v.honba+" 本場":"");
   function save(){
     data.r=r;
+    if(testMode)return;
     if(queuedReply)data.queuedReply=queuedReply;
     else delete data.queuedReply;
     try{localStorage.setItem(storageKey,JSON.stringify(data));saved=true;}
@@ -2172,13 +2178,18 @@ const StudioWin = (() => {
   }
   function refresh(){
     pauseSchedule();
-    const v=view(),d=decision(v);
+    const v=view();
+    document.documentElement.style.setProperty("--ui-scale",data.prefs.zoom/100);
+    document.documentElement.style.setProperty("--dora-offset",-(Date.now()%3600)+"ms");
+    if(testMode){
+      table(v);hand(v,{play:false,rank:[],claims:[]});
+      return;
+    }
+    const d=decision(v);
     if(live() && r.phase==="response" && !d.claims.some(action=>action.kind==="ron")){
       ronNotice=Game.blockedRon(r,0)??ronNotice;
     }
     const wait=live()?waitForBot(d):null;
-    document.documentElement.style.setProperty("--ui-scale",data.prefs.zoom/100);
-    document.documentElement.style.setProperty("--dora-offset",-(Date.now()%3600)+"ms");
     side();heading(v);reviewBar(v);table(v);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
     updateDiscardTooltip(v,d);
     schedule(wait,d);
@@ -2209,7 +2220,7 @@ const StudioWin = (() => {
   function presentResult(){
     const end=r.result;
     if(!record.winRevealPending){
-      feedback(resultTitle(end));refresh();showModal("result");return;
+      feedback(resultTitle(end));refresh();finishResultPresentation();return;
     }
     const kind=end.from===null?"tsumo":"ron";
     const flip=matchMedia("(prefers-reduced-motion: reduce)").matches?0:winFlipDuration;
@@ -2249,8 +2260,12 @@ const StudioWin = (() => {
       save();
       setQuizInert(false);
       refresh();
-      showModal("result");
+      finishResultPresentation();
     },reveal.flip+winHoldDuration);
+  }
+  function finishResultPresentation(){
+    if(testMode)finishTest();
+    else showModal("result");
   }
   function changed(event,origin){
     botWait=null;queuedReply=null;ownOptionsSkipped=false;
@@ -2258,7 +2273,7 @@ const StudioWin = (() => {
     if(event.kind==="discard" && !matchMedia("(prefers-reduced-motion: reduce)").matches){
       discardMotion={order:r.ps[event.i].river.at(-1).ts,origin};
     }
-    const flash=botAnnouncement(event);
+    const flash=callAnnouncement(event);
     if(flash){
       callFlash=flash;
       feedback(pos[flash.i]+Game.kindName(flash.kind));
@@ -2277,6 +2292,61 @@ const StudioWin = (() => {
       if(callFlash!==flash)return;
       callFlash=null;refresh();
     },callDuration);
+  }
+  function finishTest(){
+    if(!testRun)return;
+    $("#test-status").textContent=testRun.label+" · 播放完成";
+    testRun=null;
+  }
+  function playTestStep(run,index){
+    if(testRun!==run)return;
+    const step=run.steps[index];
+    if(!step){finishTest();return;}
+    r=step.state;
+    changed(step.event);
+    if(!winReveal)testTimer=setTimeout(()=>playTestStep(run,index+1),callFlash?callDuration:260);
+  }
+  function showTestScenario(kind,play){
+    clearTimeout(testTimer);
+    testRun=null;callFlash=null;winReveal=null;discardMotion=null;
+    const actor=Number($("#test-seat").value);
+    const scene=StudioTestScenarios.create(kind,actor);
+    testKind=kind;
+    data=Replay.restore({version:1,r:scene.initial,prefs:{analysis:false,winQuiz:false}});
+    r=data.r;record=data.records.at(-1);lastState=Replay.pack(r);
+    invalidate();refresh();
+    for(const control of $("#test-actions").querySelectorAll("button")){
+      control.setAttribute("aria-pressed",String(control.dataset.testKind===kind));
+    }
+    const label=pos[actor]+" · "+Game.kindName(kind);
+    if(!play){
+      $("#test-status").textContent=label+" · 準備播放";
+      return;
+    }
+    const run={label,steps:scene.steps};
+    testRun=run;
+    $("#test-status").textContent=label+" · 播放中";
+    testTimer=setTimeout(()=>playTestStep(run,0),160);
+  }
+  function setupTestMode(){
+    document.body.classList.add("test-mode");
+    document.title="雀研室 · 測試模式";
+    $("#test-panel").hidden=false;
+    const link=$("#test-mode-link");
+    const normal=new URL(location.href);
+    normal.searchParams.delete("test");
+    link.href=normal.href;
+    link.textContent="返回對局";
+    const actions=$("#test-actions");
+    actions.innerHTML=StudioTestScenarios.kinds.map(kind=>
+      '<button type="button" class="btn" data-test-kind="'+kind+'">'+Game.kindName(kind)+'</button>').join("");
+    actions.addEventListener("click",ev=>{
+      const kind=ev.target.closest("[data-test-kind]")?.dataset.testKind;
+      if(kind)showTestScenario(kind,true);
+    });
+    $("#test-seat").addEventListener("change",()=>showTestScenario(testKind,false));
+    $("#test-reset").addEventListener("click",()=>showTestScenario(testKind,false));
+    showTestScenario(testKind,false);
   }
   function grade(score,best){
     const gap=best-score;
@@ -2359,6 +2429,7 @@ const StudioWin = (() => {
     else $("#dialog")?.focus({preventScroll:true});
   }
   function setQuizInert(inert){
+    if(testMode)return;
     for(const selector of [".mast",".layout"]){
       const el=$(selector);if(el)el.inert=inert;
     }
@@ -2739,6 +2810,14 @@ const StudioWin = (() => {
     if(hovered===id)return;
     hovered=id;paintSelection();
   }
+  $("#sprite-host").innerHTML=Art.sprites();
+  avatars.forEach((avatar,i)=>$("#moon-seat-"+i).insertAdjacentHTML("afterbegin",avatar));
+  window.addEventListener("resize",()=>{
+    const table=$("#table");
+    if(MoonStudio.wantsBoard()!==table.classList.contains("moon-view"))refresh();
+  });
+  if(testMode){setupTestMode();return;}
+
   $("#hand-panel").addEventListener("pointerover",ev=>{
     if(ev.pointerType!=="mouse" || modal || winReveal)return;
     const tile=ev.target.closest(".hand-tile");
@@ -2886,13 +2965,7 @@ const StudioWin = (() => {
   });
   $("#rules-btn").innerHTML=icon("book",16)+"局例";
   $("#settings-btn").innerHTML=icon("settings",17)+"對局設定";
-  $("#sprite-host").innerHTML=Art.sprites();
-  avatars.forEach((avatar,i)=>$("#moon-seat-"+i).insertAdjacentHTML("afterbegin",avatar));
   if(location.protocol==="file:")$("#tenwa-link").hidden=true;
-  window.addEventListener("resize",()=>{
-    const table=$("#table");
-    if(MoonStudio.wantsBoard()!==table.classList.contains("moon-view"))refresh();
-  });
   save();
   for(const rec of data.records){
     rec.steps?.forEach((step,index)=>{if(step.event.modelDecision)finishModelGrade(rec,index);});
