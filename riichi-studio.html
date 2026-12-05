@@ -8,18 +8,37 @@
 <title>雀研室 · 月見牌桌 · 立直麻雀練習</title>
 <link rel="icon" href="./assets/studio/images/favicon.svg">
 
-<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261205-reveal">
+<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261205-characters">
 <link rel="preload" href="./assets/studio/images/actions/moon-lacquer.webp" as="image" type="image/webp" fetchpriority="low">
 <link rel="preload" href="./assets/studio/images/actions/moon-sweep.webp" as="image" type="image/webp" fetchpriority="low">
-<link rel="stylesheet" href="./assets/studio/css/actions.css?v=20261205-lacquer">
+<link rel="stylesheet" href="./assets/studio/css/actions.css?v=20261205-characters">
 <link rel="stylesheet" href="./assets/studio/css/test-mode.css?v=20261205-test">
-<script id="seat-character-art" type="application/json">{}</script>
+<script id="seat-character-art" type="application/json">
+{
+  "0": {
+    "avatar": "./assets/studio/characters/sakura-avatar.webp",
+    "cutIn": "./assets/studio/characters/sakura-cut-in.webp"
+  },
+  "1": {
+    "avatar": "./assets/studio/characters/kohaku-avatar.webp",
+    "cutIn": "./assets/studio/characters/kohaku-cut-in.webp"
+  },
+  "2": {
+    "avatar": "./assets/studio/characters/tsukiyo-avatar.webp",
+    "cutIn": "./assets/studio/characters/tsukiyo-cut-in.webp"
+  },
+  "3": {
+    "avatar": "./assets/studio/characters/aoba-avatar.webp",
+    "cutIn": "./assets/studio/characters/aoba-cut-in.webp"
+  }
+}
+</script>
 <script defer src="./assets/studio/js/results.js"></script>
-<script defer src="./assets/studio/js/table-3d.js?v=20261205-reveal"></script>
-<script defer src="./assets/studio/js/table-view.js?v=20261205-reveal"></script>
+<script defer src="./assets/studio/js/table-3d.js?v=20261205-characters"></script>
+<script defer src="./assets/studio/js/table-view.js?v=20261205-characters"></script>
 <script defer src="./assets/studio/js/mortal-client.js"></script>
-<script defer src="./assets/studio/js/test-scenarios.js?v=20261205-test"></script>
-<script defer src="./assets/studio/js/game.js?v=20261205-test"></script>
+<script defer src="./assets/studio/js/test-scenarios.js?v=20261205-characters"></script>
+<script defer src="./assets/studio/js/game.js?v=20261205-characters"></script>
 </head>
 <body>
 <header class="mast">
@@ -53,23 +72,23 @@
         <div id="studio-legacy-table"></div>
         <div id="moon-layer" hidden>
           <div id="moon-canvas"></div>
-          <div id="moon-seat-0" class="moon-seat moon-seat-self">
-            <span class="moon-wind"></span><span class="moon-name"></span>
-            <span class="moon-scoreline"><strong class="moon-points"></strong><span class="moon-reach" hidden>立直</span></span>
-          </div>
-          <div id="moon-seat-1" class="moon-seat">
-            <span class="moon-wind"></span><span class="moon-name"></span>
-            <span class="moon-scoreline"><strong class="moon-points"></strong><span class="moon-reach" hidden>立直</span></span>
-          </div>
-          <div id="moon-seat-2" class="moon-seat">
-            <span class="moon-wind"></span><span class="moon-name"></span>
-            <span class="moon-scoreline"><strong class="moon-points"></strong><span class="moon-reach" hidden>立直</span></span>
-          </div>
-          <div id="moon-seat-3" class="moon-seat">
-            <span class="moon-wind"></span><span class="moon-name"></span>
-            <span class="moon-scoreline"><strong class="moon-points"></strong><span class="moon-reach" hidden>立直</span></span>
-          </div>
           <div id="moon-description" class="sr-only"></div>
+        </div>
+        <div id="moon-seat-0" class="moon-seat" data-seat="0">
+          <span class="seat-picture"><span class="moon-wind" aria-hidden="true"></span></span>
+          <span class="moon-name"></span><span class="moon-reach" hidden>立直</span>
+        </div>
+        <div id="moon-seat-1" class="moon-seat" data-seat="1">
+          <span class="seat-picture"><span class="moon-wind" aria-hidden="true"></span></span>
+          <span class="moon-name"></span><span class="moon-reach" hidden>立直</span>
+        </div>
+        <div id="moon-seat-2" class="moon-seat" data-seat="2">
+          <span class="seat-picture"><span class="moon-wind" aria-hidden="true"></span></span>
+          <span class="moon-name"></span><span class="moon-reach" hidden>立直</span>
+        </div>
+        <div id="moon-seat-3" class="moon-seat" data-seat="3">
+          <span class="seat-picture"><span class="moon-wind" aria-hidden="true"></span></span>
+          <span class="moon-name"></span><span class="moon-reach" hidden>立直</span>
         </div>
         <div id="moon-dial" class="moon-dial" role="group" aria-label="風盤">
           <div class="dial-readout">

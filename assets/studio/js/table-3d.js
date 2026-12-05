@@ -10130,10 +10130,12 @@ const MoonVisuals = (() => {
     if (player.drawn !== null) hand2.push(player.drawn);
     return hand2;
   }
-  function standingHand(player) {
+  function standingHand(player, rightEdge) {
     const tiles = orderedHand(player);
     const step = 0.67;
-    const left = player.melds.length ? -4.1 : -(Math.max(0, tiles.length - 1) * step + 0.22) / 2;
+    const span = Math.max(0, tiles.length - 1) * step + (player.drawn === null ? 0 : 0.22);
+    const rackStart = player.melds.length ? -4.1 : -(Math.max(0, tiles.length - 1) * step + 0.22) / 2;
+    const left = Math.min(rackStart, rightEdge - span - faceWidth(false, 0.96) / 2);
     return tiles.map((tile, index) => ({
       tile,
       x: left + index * step + (tile === player.drawn ? 0.22 : 0),
@@ -10167,31 +10169,37 @@ const MoonVisuals = (() => {
       return tile;
     });
   }
-  function meldPositions(meld, seat, index) {
+  function meldPositions(melds, seat) {
     const gap = 0.029;
-    const width = meld.slots.reduce((sum, slot) => sum + faceWidth(slot.sideways, MELD_SCALE), 0) + (meld.slots.length - 1) * gap;
-    let left = 5.94 - width;
-    const z = (seat === 0 ? 4.94 : 5.83) - index * 0.83;
-    return meld.slots.flatMap(slot => {
-      const span = faceWidth(slot.sideways, MELD_SCALE);
-      const position = {
-        tile: slot.id,
-        x: left + span / 2,
-        z,
-        scale: MELD_SCALE,
-        turned: slot.sideways,
-        faceDown: slot.hidden,
-        bonus: slot.bonus
-      };
-      left += span + gap;
-      if (slot.added == null) return [position];
-      return [position, {
-        ...position,
-        tile: slot.added,
-        bonus: slot.addedBonus,
-        elevation: TILE_THICKNESS * MELD_SCALE + 0.015
-      }];
+    let edge = 5.94;
+    const tiles = melds.flatMap((meld, index) => {
+      const width = meld.slots.reduce((sum, slot) => sum + faceWidth(slot.sideways, MELD_SCALE), 0) + (meld.slots.length - 1) * gap;
+      let left = edge - width;
+      const z = seat === 0 ? 4.94 - index * 0.83 : 5.83;
+      // Opponents lay successive groups along the same seat-relative rail.
+      if (seat) edge = left - 0.18;
+      return meld.slots.flatMap(slot => {
+        const span = faceWidth(slot.sideways, MELD_SCALE);
+        const position = {
+          tile: slot.id,
+          x: left + span / 2,
+          z,
+          scale: MELD_SCALE,
+          turned: slot.sideways,
+          faceDown: slot.hidden,
+          bonus: slot.bonus
+        };
+        left += span + gap;
+        if (slot.added == null) return [position];
+        return [position, {
+          ...position,
+          tile: slot.added,
+          bonus: slot.addedBonus,
+          elevation: TILE_THICKNESS * MELD_SCALE + 0.015
+        }];
+      });
     });
+    return { tiles, edge: seat && melds.length ? edge : Infinity };
   }
   function tablePoint(point) {
     const height = point.standing ? TILE_LENGTH : TILE_THICKNESS;
@@ -10469,15 +10477,18 @@ const MoonVisuals = (() => {
       this.center.style.setProperty("--dial-y", center2.y + "px");
       this.center.style.setProperty("--dial-width", Math.round((edge.x - center2.x) * 2) + "px");
       const anchors = {
-        1: { x: -2.37, y: 0.58, z: 8 },
-        2: { x: -5.56, y: 0.58, z: 6.58 },
-        3: { x: 2.37, y: 0.58, z: 8 }
+        1: { x: 0.68, y: 0.58, z: 8.65 },
+        2: { x: -8.15, y: 0.58, z: 6.32 },
+        3: { x: -0.68, y: 0.58, z: 8.65 }
       };
       for (const [seatText, point] of Object.entries(anchors)) {
         const seat = Number(seatText);
-        const [x2, y2] = placementLabel(this.spot(toTable(seat, point)), width, height);
-        this.labels[seat].style.left = x2 + "px";
-        this.labels[seat].style.top = y2 + "px";
+        const position = this.spot(toTable(seat, point));
+        const label = this.labels[seat];
+        const halfWidth = label.offsetWidth / 2 + 8;
+        const halfHeight = label.offsetHeight / 2 + 8;
+        label.style.setProperty("--seat-x", Math.min(width - halfWidth, Math.max(halfWidth, position.x)) + "px");
+        label.style.setProperty("--seat-y", Math.min(height - halfHeight, Math.max(halfHeight, position.y)) + "px");
       }
       this.placeEffects();
       this.paint();
@@ -10630,7 +10641,8 @@ const MoonVisuals = (() => {
         const side = new Ar();
         side.rotation.y = seat * QUARTER_TURN;
         this.pieces.add(side);
-        const rack = standingHand(player);
+        const melds = meldPositions(player.melds, seat);
+        const rack = standingHand(player, melds.edge);
         const winner = player.winningTile !== null;
         const faceVisible = showHands || winner;
         const hit = focused?.seat === seat ? focused : null;
@@ -10670,9 +10682,7 @@ const MoonVisuals = (() => {
           if (location.order === discardOrder) this.sendToRiver(tile, seat, origin);
           if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
         }
-        player.melds.forEach((meld, index) => {
-          for (const location of meldPositions(meld, seat, index)) side.add(this.piece(location));
-        });
+        for (const location of melds.tiles) side.add(this.piece(location));
         if (player.riichi) side.add(this.riichiStick());
       });
       this.placeEffects();

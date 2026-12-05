@@ -26,6 +26,7 @@ assets/
       mortal-client.js       牌譜轉換與瀏覽器推論請求
       test-scenarios.js       測試模式使用的固定牌姿及動作
     images/                  牌面、紋理、結算圖與網站圖示
+    characters/              四個座位嘅頭像及動作立繪
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
     mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
@@ -75,6 +76,7 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.05 · 角色頭像 | 四個座位加入頭像及各自嘅自摸橫幅。電腦副露沿各自手牌方向排成一列。名牌顯示座位同打法，分數集中喺中央風盤。 |
 | 2026.12.05 · 測試模式 | 四個座位可直接播放八種牌局動作，支援重播同停止／重設。 |
 | 2026.12.05 · 金邊漆牌 | 重繪對局按鈕同席位宣告嘅底牌，以分色書法字辨認動作。加上和牌月弧，同步更新自摸橫幅。 |
 | 2026.12.05 | 電腦宣告動作時，由該家牌列前方滑入角色切入框和書法字。榮和依次顯示「和」字、閃電擊中和牌張及翻牌。自摸加上橫幅切入，閃電落到獨立顯示嘅摸牌。翻好手牌後保留至少兩秒，再進入番符流程。 |
@@ -86,9 +88,18 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 以後每次更新在版本表頂部加一列，同一個 commit 記錄程式變更同版本說明。可從 GitHub 的 **Commits** 檢視歷史，或在 **Releases** 為想保留的版本加標籤。
 
-## 加入角色頭像同切入圖
+## 角色頭像同自摸橫幅
 
-可以將角色素材放入 `assets/studio/characters/`。在 `riichi-studio.html` 搵到 `id="seat-character-art"`，將原本嘅 `{}` 換成以下格式。座位由 **0 自家、1 下家、2 對家、3 上家** 固定對應。
+| 座位 | 配色 | 素材檔名前綴 |
+| --- | --- | --- |
+| 0 自家 | 櫻紅 | `sakura` |
+| 1 下家 | 琥珀 | `kohaku` |
+| 2 對家 | 月紫 | `tsukiyo` |
+| 3 上家 | 青綠 | `aoba` |
+
+每個角色有一張正方形頭像同一張透明底立繪，放喺 `assets/studio/characters/`。角色按座位固定，名牌會按對局設定顯示電腦打法。喺「測試模式」揀座位再點「自摸」，就可以觀看橫幅。揀電腦再點「吃」、「碰」或「大明槓」，可以睇第三組副露接到牌列上。
+
+想更換角色，可喺 `riichi-studio.html` 嘅 `id="seat-character-art"` 設定對應座位。以下係單一座位嘅例子。
 
 ```json
 {
@@ -96,10 +107,10 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
     "avatar": "./assets/studio/characters/character-avatar.webp",
     "cutIn": "./assets/studio/characters/character-pose.webp",
     "actions": {
-      "reach": "./assets/studio/characters/character-riichi.webp"
+      "tsumo": "./assets/studio/characters/character-tsumo.webp"
     }
   }
 }
 ```
 
-`avatar` 係長駐名牌頭像，`cutIn` 係動作特效預設立繪。`actions` 可為 `chi`、`pon`、`daiminkan`、`ankan`、`kakan`、`reach` 或 `tsumo` 指定另一幅圖。透明 PNG 或 WebP 適合切入框。留空會用內置剪影。
+`avatar` 係長駐名牌頭像，`cutIn` 係切入框同自摸橫幅共用嘅預設立繪。`actions` 可為 `chi`、`pon`、`daiminkan`、`ankan`、`kakan`、`reach` 或 `tsumo` 指定另一幅圖。透明 PNG 或 WebP 適合切入框。橫幅配色喺 `assets/studio/css/actions.css` 按 `data-seat` 設定。

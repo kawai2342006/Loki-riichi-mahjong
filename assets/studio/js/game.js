@@ -1194,7 +1194,7 @@ const StudioWin = (() => {
   const testMode=new URLSearchParams(location.search).get("test")==="1";
   const actionLabel=k=>k==="pass-turn"?"照常出牌":Game.kindName(k);
   const callDuration=1000,winFlipDuration=420,winHoldDuration=2100;
-  const winWordDuration=500,winStrikeDuration=340,tsumoCutInDuration=720,tsumoFocusDuration=190;
+  const winWordDuration=500,winStrikeDuration=340,tsumoCutInDuration=1050,tsumoFocusDuration=190;
   const scoreScale="評分使用 Mortal-S42（v4）。同一手的選擇中，最高 Q 值換算為 100 分，最低為 0 分，其餘按比例四捨五入。全部 Q 值相同時，各選擇均為 100 分。練習評分為標準化 Q 值的平均再平方乘 100。";
   const scoreFactors="向聽、有效牌及放銃風險是雀研室另行計算的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
   function callAnnouncement(event){
@@ -1739,12 +1739,6 @@ const StudioWin = (() => {
     });
     return '<span class="meld-group'+(active?' meld-active':'')+'" role="group" aria-label="'+label+'" title="'+label+'">'+tiles.join('')+'</span>';
   }
-  function seatBox(s,i,active,calling){
-    const p=s.ps[i],w=seat(s,i),sty=i?' · '+Coach.styles[p.style].label:'';
-    const cls="seat seat"+i+(w===0?' dealer':'')+(active?' active':'')+(calling?' calling':'');
-    return '<div class="'+cls+'">'+avatars[i]+'<span class="wind">'+WINDS[w]+'</span><div><div class="seat-name">'+pos[i]+sty+'</div><strong>'+num(p.points)+'</strong></div>'+
-      (p.riichi?'<span class="reachbadge">立直</span>':'')+'</div>';
-  }
   function seatEffect(i,kind){
     const art=characterArt[i];
     const call=kind!=="ron" && kind!=="tsumo";
@@ -1754,10 +1748,11 @@ const StudioWin = (() => {
     return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'">'+cutIn+
       '<strong data-lettering="'+label+'">'+label+'</strong></div>';
   }
-  function tsumoCutIn(i){
+  function tsumoCutIn(i,seatName){
     const art=characterArt[i];
-    return '<div class="tsumo-cut-in" data-seat="'+i+'"><div class="seat-cut-in"><i></i>'+
-      portrait(art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div></div>';
+    return '<div class="tsumo-cut-in" data-seat="'+i+'" style="--banner-time:'+tsumoCutInDuration+'ms">'+
+      '<div class="seat-cut-in"><i></i>'+portrait(art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div>'+
+      '<div class="tsumo-caption"><strong>自摸</strong><span>'+seatName+'</span></div></div>';
   }
   const strikeEffect='<span class="win-impact" aria-hidden="true"><i></i></span>';
   function winningHands(v){
@@ -1783,8 +1778,12 @@ const StudioWin = (() => {
     const winners=!reveal || reveal.stage==="hands"?winningHands(v):new Map();
     const call=live()?callFlash:null;
     const stage=reveal?.stage;
+    const seatNames=s.ps.map((p,i)=>{
+      const style=i?Coach.styles[p.style]?.label:"";
+      return pos[i]+(style?" · "+style:"");
+    });
     const stamp=stage==="word"?resultWinners(v).map(win=>seatEffect(win.i,reveal.kind)).join(""):
-      stage==="cut-in"?tsumoCutIn(reveal.target.seat):call?seatEffect(call.i,call.kind):"";
+      stage==="cut-in"?tsumoCutIn(reveal.target.seat,seatNames[reveal.target.seat]):call?seatEffect(call.i,call.kind):"";
     const focused=stage==="focus" || stage==="strike"?reveal.target:null;
     const impact=stage==="strike"?strikeEffect:"";
     const motion=discardMotion;
@@ -1793,7 +1792,7 @@ const StudioWin = (() => {
     if(MoonStudio.render(s,{
       activeSeat:v.state?.phase==="result"?null:s.turn, target, call, showHands, winners, reveal, focused,
       lastDiscard:last, motion, sortedHand, bonusCount, roundLabel:roundText(s), names:pos,
-      number:num, refresh
+      number:num, seatNames, refresh
     })){
       showSeatEffects(stamp+impact);
       return;
@@ -1801,9 +1800,9 @@ const StudioWin = (() => {
     showSeatEffects(stamp);
     let content='<i class="table-frame"></i><i class="table-ring"></i><i class="wave w1"></i><i class="wave w2"></i>';
     for(let i=0;i<4;i++){
-      const p=s.ps[i],active=s.turn===i && v.state?.phase!=="result";
-      content+=seatBox(s,i,active,call?.i===i);
+      const p=s.ps[i];
       const winner=winners.get(i);
+      if(i)content+='<div class="opponent-line" data-seat="'+i+'">';
       if(i || winner){
         const elapsed=reveal?performance.now()-reveal.at:Infinity;
         const flip=winner && reveal && elapsed<reveal.flip;
@@ -1830,6 +1829,7 @@ const StudioWin = (() => {
             return meld(m,i,s.dora,highlighted);
           }).join('')+'</div>';
       }
+      if(i)content+='</div>';
       const river=p.river.filter(d=>!d.called);
       const tiles=river.map((d,index)=>{
         const same=target!==null && type(target)===type(d.id);
@@ -2811,7 +2811,14 @@ const StudioWin = (() => {
     hovered=id;paintSelection();
   }
   $("#sprite-host").innerHTML=Art.sprites();
-  avatars.forEach((avatar,i)=>$("#moon-seat-"+i).insertAdjacentHTML("afterbegin",avatar));
+  avatars.forEach((avatar,i)=>{
+    $("#moon-seat-"+i+" .seat-picture").insertAdjacentHTML("afterbegin",avatar);
+    const path=characterArt[i]?.actions?.tsumo??characterArt[i]?.cutIn;
+    if(typeof path!=="string" || !path)return;
+    const image=new Image();
+    image.fetchPriority="low";
+    image.src=path;
+  });
   window.addEventListener("resize",()=>{
     const table=$("#table");
     if(MoonStudio.wantsBoard()!==table.classList.contains("moon-view"))refresh();

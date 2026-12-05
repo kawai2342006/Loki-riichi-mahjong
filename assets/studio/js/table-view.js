@@ -120,12 +120,25 @@ const MoonStudio = (() => {
     dora.querySelector("[data-count=sticks]").textContent = snapshot.sticks;
   }
 
+  function renderSeats(snapshot, activeSeat, callingSeat, seatNames) {
+    seats.forEach((element, index) => {
+      const wind = MJ.seat(snapshot, index);
+      element.classList.toggle("moon-active", index === activeSeat);
+      element.classList.toggle("moon-dealer", wind === 0);
+      element.classList.toggle("moon-calling", index === callingSeat);
+      element.querySelector(".moon-wind").textContent = MJ.WINDS[wind];
+      element.querySelector(".moon-name").textContent = seatNames[index];
+      element.querySelector(".moon-reach").hidden = !snapshot.ps[index].riichi;
+    });
+  }
+
   function render(snapshot, options) {
     const {
       activeSeat, target, call, showHands, winners, reveal, focused, lastDiscard, motion, sortedHand, bonusCount,
-      roundLabel, names, number
+      roundLabel, names, seatNames, number
     } = options;
     renderCounters(snapshot, activeSeat, roundLabel, names, number);
+    renderSeats(snapshot, activeSeat, call?.i, seatNames);
     if (!wantsBoard()) {
       setView(false);
       return false;
@@ -154,18 +167,6 @@ const MoonStudio = (() => {
         lastFrame = frame;
       }
       highlight(target);
-      seats.forEach((element, index) => {
-        const player = snapshot.ps[index];
-        const wind = MJ.seat(snapshot, index);
-        const style = index ? Coach.styles[player.style]?.label : "";
-        element.classList.toggle("moon-active", index === activeSeat);
-        element.classList.toggle("moon-dealer", wind === 0);
-        element.classList.toggle("moon-calling", index === call?.i);
-        element.querySelector(".moon-wind").textContent = MJ.WINDS[wind];
-        element.querySelector(".moon-name").textContent = names[index] + (style ? " · " + style : "");
-        element.querySelector(".moon-points").textContent = number(player.points);
-        element.querySelector(".moon-reach").hidden = !player.riichi;
-      });
       return true;
     } catch {
       // A disabled GPU or a lost graphics context must leave the entire game playable.

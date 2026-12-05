@@ -33,14 +33,21 @@ const StudioTestScenarios = (() => {
 
     r.ps.forEach(p=>{p.hand=[];p.draw=null;});
     const player = r.ps[actor];
-    player.hand = preset.hand.map(reserve);
+    const previewMeldRow = actor!==0 && fromDiscard && kind!=="ron";
+    player.hand = (previewMeldRow?preset.hand.slice(0,-6):preset.hand).map(reserve);
     const cut = fromDiscard ? reserve(preset.discard) : null;
-    if (Number.isInteger(preset.pon)) {
-      const tiles = Array.from({length:3},()=>reserve(preset.pon));
-      player.melds.push({kind:"pon",ids:tiles,from:previousSeat,calledId:tiles[0]});
-      r.ps[previousSeat].river.push({id:tiles[0],ts:++r.ts,called:true,ri:false,drawn:false});
+
+    function addInitialMeld(kind, tileTypes, source) {
+      const tiles = tileTypes.map(reserve);
+      player.melds.push({kind,ids:tiles,from:source,calledId:tiles[0]});
+      r.ps[source].river.push({id:tiles[0],ts:++r.ts,called:true,ri:false,drawn:false});
       r.called=true;
     }
+    if (previewMeldRow) {
+      addInitialMeld("chi",[24,25,26],previousSeat);
+      addInitialMeld("pon",[28,28,28],(actor+1)%4);
+    }
+    if (Number.isInteger(preset.pon)) addInitialMeld("pon",Array(3).fill(preset.pon),previousSeat);
     for (let step=0;step<3;step++) {
       for (const i of seats) {
         r.ps[i].river.push({id:reserve(scenicRivers[i][step]),ts:++r.ts,called:false,ri:false,drawn:false});
