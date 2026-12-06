@@ -916,7 +916,7 @@ const Game = (() => {
 const Replay = (() => {
   "use strict";
   const limit=5;
-  const defaults={analysis:true,show:false,gun:false,threshold:15,speed:500,zoom:150,winSound:true,winQuiz:true};
+  const defaults={analysis:true,show:false,gun:false,threshold:15,speed:500,zoom:150,winSound:true,winQuiz:true,practiceScope:"round"};
   const playerFields=["points","style","hand","melds","draw","ban","riichi","riichiAt","ippatsu","temp","lockFuri"];
   const stateFields=["turn","ts","phase","sticks","called","kanCount","rinshan","pending","result","styles","wallSize"];
   const differs=(a,b)=>typeof a==="object" || typeof b==="object"?JSON.stringify(a)!==JSON.stringify(b):a!==b;
@@ -1185,7 +1185,6 @@ const StudioWin = (() => {
     image.src=path;
     return image.outerHTML;
   }
-  const avatars=pos.map((_,i)=>portrait(characterArt[i]?.avatar,"seat-avatar"));
   const modeName=m=>m==="south"?"四人南 · 半莊戰":"四人東 · 東風戰";
   const roundText=v=>WINDS[Math.floor(v.kyoku/4)]+NUM[v.kyoku%4]+"局";
   const resultTitle=end=>({"自摸和了":"自摸","雙響和了":"雙響榮和"}[end.title]||end.title);
@@ -1217,7 +1216,7 @@ const StudioWin = (() => {
   let timer,botWait=null,callFlash=null,winReveal=null,discardMotion=null,ronNotice=null;
   let testKind="pon",testRun=null,testTimer;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
-  let modal="",draft=null,mobileOpen=false,confirmReset=false,returnFocus=null,winEffect=null;
+  let modal="",draft=null,confirmReset=false,returnFocus=null,winEffect=null;
   let diffs=Replay.differences(data.records);
   const live=()=>cursor===null;
   const tileSelection=()=>hovered??selected;
@@ -1373,7 +1372,7 @@ const StudioWin = (() => {
         if(event.grade.difference)diffs=Replay.differences(data.records);
       }
       save();
-      side();
+      paintPractice();
       if(!live())reviewBar(view());
     }).catch(()=>{});
   }
@@ -1413,7 +1412,6 @@ const StudioWin = (() => {
   function switchRow(k,title,ex,ico,main=false){
     return '<button type="button" class="toggle '+(main?'main':'')+'" role="switch" aria-checked="'+data.prefs[k]+'" aria-label="'+title+'" data-act="toggle" data-k="'+k+'"><span class="leading">'+icon(ico,17)+'</span><span class="toggle-text"><strong>'+title+'</strong><small>'+ex+'</small></span><span class="switch"></span></button>';
   }
-  function comparePosition(a,b){return a.id-b.id||a.index-b.index;}
   const viewedRound=()=>live()?record:findRecord(cursor.id);
   function roundsForMatch(serial){
     return data.records.filter(rec=>Replay.matchNumber(rec)===serial);
@@ -1423,15 +1421,11 @@ const StudioWin = (() => {
     const ids=new Set(roundsForMatch(serial).map(rec=>rec.id));
     return diffs.filter(position=>ids.has(position.id));
   }
-  function adjacentDiff(dir,positions=reviewDifferences()){
-    if(live())return dir<0?positions.at(-1):positions[0];
-    return dir<0?positions.findLast(p=>comparePosition(p,cursor)<0):positions.find(p=>comparePosition(p,cursor)>0);
-  }
-  function practicePanel(title,scope,stats,note=""){
-    return '<section class="side-sec practice-stats '+scope+'"><h2 class="side-heading">'+icon("meter")+title+'</h2>'+
-      '<div class="metrics"><div class="metric"><span>已評決定</span><strong>'+stats.moves+'</strong></div>'+
-      '<div class="metric"><span>平均評分</span><strong>'+(stats.moves?(stats.average??Math.round(stats.sum/stats.moves)):'—')+'</strong></div></div>'+
-      (note?'<p class="practice-note">'+note+'</p>':'')+'</section>';
+  function adjacentDiff(dir){
+    if(live() || reviewQuestion())return null;
+    const positions=diffs.filter(position=>position.id===cursor.id);
+    return dir<0?positions.findLast(position=>position.index<cursor.index):
+      positions.find(position=>position.index>cursor.index);
   }
   function historyStats(rounds){
     const grades=rounds.flatMap(rec=>(rec.steps??[]).map(step=>step.event.grade)).filter(item=>Number.isFinite(item?.score));
@@ -1442,40 +1436,35 @@ const StudioWin = (() => {
       : modelSummary(mortal.length,mortal.reduce((sum,item)=>sum+item.fraction,0));
     return {stats,note:older?"舊版手寫評分。":rounds.some(rec=>rec.partial || rec.legacy?.length)?"僅計完整記錄的決定。":"Mortal-S42 · v4"};
   }
-  function side(){
-    const positions=reviewDifferences(),number=positions.length;
-    const currentDiff=positions.findIndex(p=>!live() && !reviewQuestion() && comparePosition(p,cursor)===0);
-    const savedMatches=Replay.matches(data.records).length;
-    const parts=[];
-    parts.push('<section class="side-sec"><h2 class="side-heading">'+icon("sliders")+'練習輔助</h2>'+
-      switchRow("analysis","分析模式","評分、有效牌及放銃風險","analyse",true)+
-      switchRow("show","顯示對手手牌","公開其餘三家的手牌","eye")+
-      switchRow("gun","銃牌提示","標記對手可以榮和的牌","danger")+'</section>');
-    const differenceState=currentDiff>=0
-      ?'差異 '+(currentDiff+1)+'／'+number+'　·　差 '+positions[currentDiff].gap+' 分'
-      :number?'記錄分差達 '+data.prefs.threshold+' 分的選擇':'目前沒有分差達 '+data.prefs.threshold+' 分的選擇';
-    parts.push('<section class="side-sec"><h2 class="side-heading">'+icon("history")+'牌譜回顧<span class="count">'+savedMatches+' / '+Replay.limit+' 場</span></h2>'+
-      button(live()?"review-current":"return",icon(live()?"history":"back",16)+(live()?"逐巡回顧本局":"返回實戰"),"btn review-main")+
-      '<p class="diff-caption">'+differenceState+(number && currentDiff<0?'　·　'+number+' 個':'')+'</p>'+
-      '<div class="history-nav">'+button("prev",icon("left",13)+"上一項差異","btn small",off(!adjacentDiff(-1,positions)))+
-      button("next-review","下一項差異"+icon("right",13),"btn small",off(!adjacentDiff(1,positions)))+'</div></section>');
+  function trainingOptions(){
+    return switchRow("analysis","分析模式","評分、有效牌及放銃風險","analyse",true)+
+      switchRow("show","顯示手牌","公開其餘三家的手牌","eye")+
+      switchRow("gun","銃牌提示","標記對手可以榮和的牌","danger");
+  }
+  function paintPractice(){
     const round=viewedRound(),serial=Replay.matchNumber(round);
-    const summary=historyStats([round]);
-    const match=serial===r.serial
-      ? {stats:modelSummary(data.stats.mortalMoves??0,data.stats.mortalSum??0)}
-      : historyStats(roundsForMatch(serial));
-    parts.push(practicePanel("本場練習","match-stats",match.stats,match.note),
-      practicePanel("本局練習","round-stats",summary.stats,summary.note));
-    $("#sidebar").classList.toggle("expanded",mobileOpen);
-    $("#sidebar").innerHTML=button("panel",'<span>'+icon("sliders",15)+'練習面板</span><span>'+(mobileOpen?'收起':'展開')+'</span>',"mobile-panel",' aria-expanded="'+mobileOpen+'"')+
-      '<div class="sidecard">'+parts.join('')+'</div><div class="savefoot '+(saved?'':'unavailable')+'">'+
-      icon(saved?"check":"danger",14)+(saved?'本機保留最近 '+Replay.limit+' 場':storageError)+'</div>';
+    const scope=data.prefs.practiceScope==="match"?"match":"round";
+    const select=$("#practice-scope");
+    if(select.value!==scope)select.value=scope;
+    const {stats,note}=scope==="round"?historyStats([round]):serial===r.serial?
+      {stats:modelSummary(data.stats.mortalMoves??0,data.stats.mortalSum??0)}:historyStats(roundsForMatch(serial));
+    const average=stats.moves?(stats.average??Math.round(stats.sum/stats.moves)):"—";
+    const summary=$("#practice-summary");
+    summary.title=note??"Mortal-S42 · v4";
+    summary.innerHTML='<span>已評 <b>'+stats.moves+'</b></span><span>平均 <b>'+average+'</b></span>'+
+      (saved?"":'<span class="practice-save-error" role="status">'+storageError+'</span>');
   }
   function heading(v){
     const s=v.snap,total=s.mode==="south"?8:4;
-    $("#area-head").innerHTML='<div class="headline"><h1>'+(live()?'對局練習':'逐巡回顧')+'</h1><span class="mode-tag">'+modeName(s.mode)+'</span></div>'+
-      '<div class="round-track" aria-label="全場進度"><small>'+String(s.kyoku+1).padStart(2,"0")+' / '+String(total).padStart(2,"0")+'</small>'+
-      Array.from({length:total},(_,i)=>'<i class="'+(i<s.kyoku?'past':i===s.kyoku?'now':'')+'"></i>').join('')+'</div>';
+    $("#play-heading").textContent=live()?"對局練習":"逐巡回顧";
+    $("#play-mode").textContent=modeName(s.mode);
+    const review=$("#replay-entry");
+    review.dataset.act=live()?"review-current":"return";
+    review.title=live()?"逐巡回顧本局":"返回實戰";
+    review.innerHTML=icon(live()?"history":"back",15)+(live()?"牌譜回顧":"返回實戰");
+    $("#round-track").innerHTML='<small>'+String(s.kyoku+1).padStart(2,"0")+' / '+String(total).padStart(2,"0")+'</small>'+
+      Array.from({length:total},(_,i)=>'<i class="'+(i<s.kyoku?'past':i===s.kyoku?'now':'')+'"></i>').join('');
+    paintPractice();
   }
   function eventText(event,following=false){
     if(!event)return '';
@@ -1574,6 +1563,9 @@ const StudioWin = (() => {
       '<span>第 '+item.index+' 步 · '+item.title+'</span><strong>差 '+item.gap+' 分</strong>',
       'btn review-highlight',' data-step="'+item.index+'"'+(cursor.index===item.index?' aria-current="step"':""))).join("");
     const label='本局重點 <span class="review-total">'+highlights.length+'</span>';
+    const navigation='<div class="history-nav">'+
+      button("prev",icon("left",13)+"上一項差異","btn small",off(!adjacentDiff(-1)))+
+      button("next-review","下一項差異"+icon("right",13),"btn small",off(!adjacentDiff(1)))+'</div>';
     let choices="";
     if(reviewQuestion())choices='<p role="status">請從手牌或動作選項作答。</p>'+button("review-cancel","取消重做");
     else if(recordedChoice(v.upcoming)){
@@ -1584,8 +1576,10 @@ const StudioWin = (() => {
         (ready?"":'<p class="redo-availability">'+reason+'</p>');
     }
     study.innerHTML='<div class="review-study-controls"><details id="review-highlights"'+(expanded?' open':'')+'><summary>'+label+'</summary>'+
-      (reviewQuestion()?'<p>作答後可查看重點。</p>':list?'<div class="review-highlight-list">'+list+'</div>':'<p>本局暫未有達分差門檻的決定。</p>')+
-      '</details>'+choices+'</div>';
+      '<div class="highlight-popup">'+
+      (reviewQuestion()?'<p>作答後可查看重點。</p>':navigation+
+        (list?'<div class="review-highlight-list">'+list+'</div>':'<p>本局暫未有達分差門檻的決定。</p>'))+
+      '</div></details>'+choices+'</div>';
     if(!reviewRedo?.answer){answer.innerHTML="";return;}
 
     const selected=reviewRedo.answer,score=d.ratings.get(selected)?.score;
@@ -1631,7 +1625,7 @@ const StudioWin = (() => {
       return '<option value="'+match.serial+'"'+(match.serial===serial?' selected':'')+'>'+label+'</option>';
     }).join('');
     const picker='<label class="sr-only" for="replay-match">牌譜場次</label><select id="replay-match" data-field="replay-match">'+options+'</select>';
-    const top='<div class="replay-top">'+picker+button("return",icon("back",15)+"返回實戰")+'</div>';
+    const top='<div class="replay-top">'+picker+'</div>';
     const result=v.state?.result?button("result","查看結算"):"";
     $("#review-banner").innerHTML='<section class="replay-banner" aria-label="牌譜場次與重點">'+top+
       '<div class="replay-note"><b>'+after+'</b>'+(next?' <span>'+next+'</span>':'')+gap+'</div>'+result+'<div id="review-study"></div></section>';
@@ -1744,14 +1738,16 @@ const StudioWin = (() => {
     const call=kind!=="ron" && kind!=="tsumo";
     const label=kind==="ron"?"和":Game.kindName(kind);
     const cutIn=call?'<div class="seat-cut-in"><i></i>'+
-      portrait(art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+'</div>':"";
+      portrait(StudioAppearance.images().avatars?.[i]?.src??art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+'</div>':"";
     return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'">'+cutIn+
       '<strong data-lettering="'+label+'">'+label+'</strong></div>';
   }
   function tsumoCutIn(i,seatName){
-    const art=characterArt[i];
-    return '<div class="tsumo-cut-in" data-seat="'+i+'" style="--banner-time:'+tsumoCutInDuration+'ms">'+
-      '<div class="seat-cut-in"><i></i>'+portrait(art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div>'+
+    const art=characterArt[i],custom=StudioAppearance.images();
+    const banner=custom["tsumo-banners"]?.[i];
+    const picture=banner?portrait(banner.src,"tsumo-banner-image"):
+      '<div class="seat-cut-in"><i></i>'+portrait(custom.avatars?.[i]?.src??art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div>';
+    return '<div class="tsumo-cut-in'+(banner?' has-custom-banner':'')+'" data-seat="'+i+'" style="--banner-time:'+tsumoCutInDuration+'ms">'+picture+
       '<div class="tsumo-caption"><strong>自摸</strong><span>'+seatName+'</span></div></div>';
   }
   const strikeEffect='<span class="win-impact" aria-hidden="true"><i></i></span>';
@@ -2190,7 +2186,7 @@ const StudioWin = (() => {
       ronNotice=Game.blockedRon(r,0)??ronNotice;
     }
     const wait=live()?waitForBot(d):null;
-    side();heading(v);reviewBar(v);table(v);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
+    heading(v);reviewBar(v);table(v);front(v,d);reviewTransport(v);hand(v,d);coaching(v,d);
     updateDiscardTooltip(v,d);
     schedule(wait,d);
     scheduleReplayPlayback();
@@ -2401,7 +2397,8 @@ const StudioWin = (() => {
     cursor={id,index:n};reviewRedo=null;invalidate();refresh();
     if(focusAct){
       const selector='[data-act="'+focusAct.act+'"]'+(focusAct.dir?'[data-dir="'+focusAct.dir+'"]':'')+':not(:disabled)';
-      document.querySelector(selector)?.focus({preventScroll:true});
+      const control=$(selector)??(["prev","next-review"].includes(focusAct.act)?$("#review-highlights summary"):null);
+      control?.focus({preventScroll:true});
     }
     if(!automatic)feedback("牌譜"+recordLabel(rec)+"，第 "+n+" 步");
   }
@@ -2442,6 +2439,31 @@ const StudioWin = (() => {
     if(quizLocked())return;
     const prev=returnFocus;hideModal();refresh();
     if(prev)document.querySelector('button[data-act="'+prev+'"]:not(:disabled)')?.focus({preventScroll:true});
+  }
+  function modalKeys(ev){
+    if(!modal)return false;
+    if(modal==="win-effect" || winReveal)return true;
+    if(ev.key==="Escape"){ev.preventDefault();closeModal();return true;}
+    if(ev.key==="Tab"){
+      const els=[...$("#dialog").querySelectorAll('button:not(:disabled),select:not(:disabled),input,summary')];
+      if(!els.length)return true;
+      if(ev.shiftKey && (document.activeElement===els[0] || document.activeElement===$("#dialog"))){ev.preventDefault();els.at(-1).focus();}
+      else if(!ev.shiftKey && document.activeElement===els.at(-1)){ev.preventDefault();els[0].focus();}
+    }
+    return true;
+  }
+  function updateAppearance(){
+    const assets=StudioAppearance.images();
+    for(let i=0;i<pos.length;i++){
+      const box=$("#moon-seat-"+i+" .seat-picture");
+      const path=assets.avatars?.[i]?.src??characterArt[i]?.avatar;
+      const image=box.querySelector(".seat-avatar");
+      if(path){
+        if(image && image.getAttribute("src")!==path)image.src=path;
+        else if(!image)box.insertAdjacentHTML("afterbegin",portrait(path,"seat-avatar"));
+      }else image?.remove();
+    }
+    MoonStudio.setArtwork(assets);
   }
   function formatSpeed(ms){return String(ms/1000)+" 秒";}
   function settings(){
@@ -2653,11 +2675,13 @@ const StudioWin = (() => {
   }
   function modalRender(){
     const v=view(),end=v.state?.result;
-    const titles={settings:"對局設定",rules:"玩法與局例",compare:"攻守比較","call-detail":"比較動作",result:end?resultTitle(end):"本局結算",
+    const titles={settings:"對局設定",appearance:"外觀",training:"練習輔助",rules:"玩法與局例",compare:"攻守比較","call-detail":"比較動作",result:end?resultTitle(end):"本局結算",
       "win-quiz":"番符計算練習","win-answer":"番符答案"};
     const quiz=quizPrompt(),wide=quiz||["compare","call-detail","result"].includes(modal);
     let body="";
     if(modal==="settings")body=settings();
+    if(modal==="appearance")body=StudioAppearance.formMarkup();
+    if(modal==="training")body=trainingOptions();
     if(modal==="rules")body=rules();
     if(modal==="compare")body=detail(v,decision(v));
     if(modal==="call-detail")body=callDetail(v,decision(v));
@@ -2669,6 +2693,7 @@ const StudioWin = (() => {
       '<div class="dialog-head"><h2 id="dialog-title">'+titles[modal]+'</h2>'+
       (quiz?'':button("close",icon("close",17),"xbtn",' aria-label="關閉"'))+'</div>'+body+'</section></div>';
     if(modal==="rules")$("#license-text").textContent=FONT_NOTICE;
+    if(modal==="appearance")StudioAppearance.populate($("#appearance-form"));
   }
   function csv(){
     const quote=xs=>xs.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',');
@@ -2811,8 +2836,8 @@ const StudioWin = (() => {
     hovered=id;paintSelection();
   }
   $("#sprite-host").innerHTML=Art.sprites();
-  avatars.forEach((avatar,i)=>{
-    $("#moon-seat-"+i+" .seat-picture").insertAdjacentHTML("afterbegin",avatar);
+  pos.forEach((_,i)=>{
+    $("#moon-seat-"+i+" .seat-picture").insertAdjacentHTML("afterbegin",portrait(characterArt[i]?.avatar,"seat-avatar"));
     const path=characterArt[i]?.actions?.tsumo??characterArt[i]?.cutIn;
     if(typeof path!=="string" || !path)return;
     const image=new Image();
@@ -2823,7 +2848,40 @@ const StudioWin = (() => {
     const table=$("#table");
     if(MoonStudio.wantsBoard()!==table.classList.contains("moon-view"))refresh();
   });
-  if(testMode){setupTestMode();return;}
+  $("#appearance-btn").addEventListener("click",ev=>{
+    ev.stopPropagation();
+    if(!modal && !winReveal)showModal("appearance");
+  });
+  $("#modal-host").addEventListener("submit",async ev=>{
+    const form=ev.target;
+    if(form.id!=="appearance-form")return;
+    ev.preventDefault();
+    const controls=[...form.querySelectorAll("select,button")];
+    const selection=Object.fromEntries(new FormData(form));
+    const status=$("#appearance-status");
+    for(const control of controls)control.disabled=true;
+    status.textContent="載入素材中…";
+    const result=await StudioAppearance.apply(selection);
+    if(!result)return;
+    updateAppearance();
+    if(!form.isConnected){refresh();return;}
+    for(const control of controls)control.disabled=false;
+    if(result.missing || !result.saved){
+      refresh();
+      status.textContent=(result.missing?"有 "+result.missing+" 張素材未找到，已用原版補上。":"外觀已套用。")+
+        (result.saved?"":"瀏覽器未能記住這次設定。");
+    }else{
+      closeModal();feedback("外觀已套用");
+    }
+  });
+  StudioAppearance.restore().then(result=>{if(result){updateAppearance();refresh();}});
+  if(testMode){
+    $("#modal-host").addEventListener("click",ev=>{
+      if(ev.target.classList.contains("shade") || ev.target.closest('[data-act="close"]'))closeModal();
+    });
+    $("#modal-host").addEventListener("keydown",modalKeys);
+    setupTestMode();return;
+  }
 
   $("#hand-panel").addEventListener("pointerover",ev=>{
     if(ev.pointerType!=="mouse" || modal || winReveal)return;
@@ -2848,6 +2906,10 @@ const StudioWin = (() => {
     if(k==="style")draft.styles[+e.dataset.idx]=e.value;
     if(k==="winQuiz" && draft)draft.winQuiz=e.checked;
     if(k==="threshold" || k==="speed" || k==="zoom")draft[k]=+e.value;
+    if(k==="practice-scope"){
+      data.prefs.practiceScope=e.value==="match"?"match":"round";
+      save();paintPractice();
+    }
     if(k==="replay-match" && !live()){
       const first=roundsForMatch(+e.value)[0];
       if(first)goReplay(first.id);
@@ -2884,19 +2946,18 @@ const StudioWin = (() => {
     if(ev.target.classList.contains("shade")){closeModal();return;}
     const el=ev.target.closest("button[data-act]");if(!el || el.disabled)return;
     const a=el.dataset.act,idx=+el.dataset.idx;
-    if(["settings","rules","result","compare","call-detail"].includes(a)){showModal(a);return;}
+    if(["training","settings","rules","result","compare","call-detail"].includes(a)){showModal(a);return;}
     switch(a){
       case "close":closeModal();break;
-      case "panel":mobileOpen=!mobileOpen;side();document.querySelector(".mobile-panel")?.focus({preventScroll:true});break;
       case "toggle":{
         const k=el.dataset.k;if(!["analysis","show","gun"].includes(k))return;
         data.prefs[k]=!data.prefs[k];save();refresh();
-        document.querySelector('[data-act="toggle"][data-k="'+k+'"]')?.focus({preventScroll:true});break;
+        el.setAttribute("aria-checked",String(data.prefs[k]));break;
       }
       case "prev":case "next-review":{
         const dest=adjacentDiff(a==="prev"?-1:1);if(dest)goReplay(dest.id,dest.index,{act:a});break;
       }
-      case "review-current":goReplay(record.id);break;
+      case "review-current":goReplay(record.id,0,{act:"return"});break;
       case "review-highlight":if(!live())goReplay(cursor.id,+el.dataset.step);break;
       case "review-redo":startReviewRedo();break;
       case "review-cancel":reviewRedo=null;refresh();break;
@@ -2941,17 +3002,7 @@ const StudioWin = (() => {
     }
   });
   document.addEventListener("keydown",ev=>{
-    if(modal==="win-effect" || winReveal)return;
-    if(modal){
-      if(ev.key==="Escape"){ev.preventDefault();closeModal();return;}
-      if(ev.key==="Tab"){
-        const els=[...$("#dialog").querySelectorAll('button:not(:disabled),select,input,summary')];
-        if(!els.length)return;
-        if(ev.shiftKey && (document.activeElement===els[0] || document.activeElement===$("#dialog"))){ev.preventDefault();els.at(-1).focus();}
-        else if(!ev.shiftKey && document.activeElement===els.at(-1)){ev.preventDefault();els[0].focus();}
-      }
-      return;
-    }
+    if(winReveal || modalKeys(ev))return;
     if(ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.matches?.("select,input"))return;
     if(!live()){
       if(ev.key==="Escape"){
@@ -2972,6 +3023,7 @@ const StudioWin = (() => {
   });
   $("#rules-btn").innerHTML=icon("book",16)+"局例";
   $("#settings-btn").innerHTML=icon("settings",17)+"對局設定";
+  $("#training-btn").innerHTML=icon("sliders",15)+"練習輔助";
   if(location.protocol==="file:")$("#tenwa-link").hidden=true;
   save();
   for(const rec of data.records){

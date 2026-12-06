@@ -18,6 +18,7 @@ assets/
     css/
       studio.css             雀研室主題、牌桌和面板
       actions.css            吃、碰、杠、和、自摸、跳過和立直按鈕
+      appearance.css         自訂外觀及素材顯示
     js/
       game.js                日麻規則、設定、對局、牌譜與操作介面
       table-3d.js            Three.js 牌桌和牌面渲染
@@ -25,13 +26,16 @@ assets/
       results.js             和牌結算、音效與演出
       mortal-client.js       牌譜轉換與瀏覽器推論請求
       test-scenarios.js       測試模式使用的固定牌姿及動作
+      appearance.js           外觀目錄與素材載入
     images/                  牌面、紋理、結算圖與網站圖示
-    characters/              四個座位嘅頭像及動作立繪
+    characters/              原版四個座位嘅頭像及動作立繪
+    custom/                  自訂頭像、橫幅、桌布、牌背同風盤
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
     mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
 Mortal-notices/              Mortal 與 ONNX Runtime 授權、來源及建置說明
 README.md
+STUDIO-PROMPTS.md            兩組可複製的素材生成提示詞
 ```
 
 要改對局按鈕配色或位置，先睇 `assets/studio/css/actions.css`。要改按鈕出現條件或顯示字樣，睇 `assets/studio/js/game.js` 中的 `battleMoves`。
@@ -42,7 +46,7 @@ README.md
 
 ## 用 GitHub 網頁更新
 
-已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包內嘅 `assets/`、`riichi-studio.html` 同 `README.md` 一次拖入。等 Pages 部署成功，再開雀研室。
+已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包內嘅 `assets/`、`riichi-studio.html`、`README.md` 同 `STUDIO-PROMPTS.md` 一次拖入。等 Pages 部署成功，再開雀研室。
 
 如果由舊單檔 HTML 版升級到資源拆分版，用以下步驟上傳完整更新包。
 
@@ -76,6 +80,7 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.06 · 自訂外觀與寬版牌桌 | 五類素材可獨立切換。練習輔助、牌譜入口同練習評分移到頂列，差異導覽放進本局重點，自家頭像移到手牌區。 |
 | 2026.12.05 · 角色頭像 | 四個座位加入頭像及各自嘅自摸橫幅。電腦副露沿各自手牌方向排成一列。名牌顯示座位同打法，分數集中喺中央風盤。 |
 | 2026.12.05 · 測試模式 | 四個座位可直接播放八種牌局動作，支援重播同停止／重設。 |
 | 2026.12.05 · 金邊漆牌 | 重繪對局按鈕同席位宣告嘅底牌，以分色書法字辨認動作。加上和牌月弧，同步更新自摸橫幅。 |
@@ -88,7 +93,27 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 以後每次更新在版本表頂部加一列，同一個 commit 記錄程式變更同版本說明。可從 GitHub 的 **Commits** 檢視歷史，或在 **Releases** 為想保留的版本加標籤。
 
-## 角色頭像同自摸橫幅
+## 自訂外觀
+
+先將圖放入下表嘅預設 `custom` 資料夾，GitHub Pages 更新後喺雀研室撳「外觀」，將相應項目選為「自訂」，再撳「套用外觀」。五類可以各自配搭。設定記喺目前瀏覽器，實戰、牌譜回顧同測試模式共用。
+
+下面路徑由 `assets/studio/custom/` 起計。檔名要加返真實格式嘅副檔名，可用 `.webp`、`.png`、`.jpg` 或 `.jpeg`。同名有多個版本時會先讀 WebP，再試 PNG 或 JPG。
+
+| 外觀選項 | 資料夾 | 檔名 | 建議尺寸 |
+| --- | --- | --- | --- |
+| 角色頭像 | `avatars/custom/` | `self`、`lower`、`opposite`、`upper` | 512 × 512 |
+| 自摸橫幅 | `tsumo-banners/custom/` | `self`、`lower`、`opposite`、`upper` | 1500 × 500 |
+| 桌布 | `table-cloths/custom/` | `cloth` | 1536 × 1536 |
+| 牌背 | `tile-backs/custom/` | `back` | 640 × 896 |
+| 風盤 | `wind-dials/custom/` | `dial` | 928 × 800 |
+
+四個座位依次係 `self` 自家、`lower` 下家、`opposite` 對家、`upper` 上家。例如只想換自家頭像，可以先加 `assets/studio/custom/avatars/custom/self.png`。未放圖嘅座位會用原版。橫幅嘅「自摸」字同座位名、風盤嘅計分同局數都由程式疊上。
+
+想保存多款，例如新增夜櫻桌布，可加 `table-cloths/night-sakura/cloth.webp`，再喺 `assets/studio/custom/catalog.json` 嘅 `table-cloths` 設定加入 `"night-sakura": "夜櫻"`，保留原有 `custom` 項目。資料夾名用小寫英文字母、數字、連字號或底線。其他四類嘅新增方式相同。
+
+[兩組素材生成提示詞](STUDIO-PROMPTS.md)
+
+### 原版角色素材
 
 | 座位 | 配色 | 素材檔名前綴 |
 | --- | --- | --- |
@@ -98,19 +123,3 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 | 3 上家 | 青綠 | `aoba` |
 
 每個角色有一張正方形頭像同一張透明底立繪，放喺 `assets/studio/characters/`。角色按座位固定，名牌會按對局設定顯示電腦打法。喺「測試模式」揀座位再點「自摸」，就可以觀看橫幅。揀電腦再點「吃」、「碰」或「大明槓」，可以睇第三組副露接到牌列上。
-
-想更換角色，可喺 `riichi-studio.html` 嘅 `id="seat-character-art"` 設定對應座位。以下係單一座位嘅例子。
-
-```json
-{
-  "1": {
-    "avatar": "./assets/studio/characters/character-avatar.webp",
-    "cutIn": "./assets/studio/characters/character-pose.webp",
-    "actions": {
-      "tsumo": "./assets/studio/characters/character-tsumo.webp"
-    }
-  }
-}
-```
-
-`avatar` 係長駐名牌頭像，`cutIn` 係切入框同自摸橫幅共用嘅預設立繪。`actions` 可為 `chi`、`pon`、`daiminkan`、`ankan`、`kakan`、`reach` 或 `tsumo` 指定另一幅圖。透明 PNG 或 WebP 適合切入框。橫幅配色喺 `assets/studio/css/actions.css` 按 `data-seat` 設定。

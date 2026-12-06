@@ -16,6 +16,24 @@ const MoonStudio = (() => {
   let unavailable = typeof ResizeObserver === "undefined";
   let lastFrame = "";
   let lastIndicators = null;
+  let artwork = {cloth:null,back:null};
+
+  function setArtwork(assets) {
+    artwork = {
+      cloth:assets["table-cloths"]?.[0] ?? null,
+      back:assets["tile-backs"]?.[0] ?? null
+    };
+    const dialArt = assets["wind-dials"]?.[0];
+    for (const [kind,image] of Object.entries({...artwork,dial:dialArt})) {
+      table.toggleAttribute("data-custom-"+kind,Boolean(image));
+      if (image) table.style.setProperty("--custom-"+kind,'url("'+image.src+'")');
+      else table.style.removeProperty("--custom-"+kind);
+    }
+    if (board) {
+      board.setArtwork(artwork);
+      lastFrame = "";
+    }
+  }
 
   function wantsBoard() {
     return !unavailable && table.offsetWidth >= 560;
@@ -151,6 +169,7 @@ const MoonStudio = (() => {
           setView(false);
           options.refresh();
         });
+        board.setArtwork(artwork);
       }
       const frame = JSON.stringify([snapshot, showHands, call?.i, call?.source, call?.id,
         Array.from(winners, ([seat, win]) => [seat, win.id]), reveal?.at, focused]);
@@ -176,5 +195,5 @@ const MoonStudio = (() => {
     }
   }
 
-  return { render, wantsBoard, highlight };
+  return { render, wantsBoard, highlight, setArtwork };
 })();

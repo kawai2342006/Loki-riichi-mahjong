@@ -10242,8 +10242,8 @@ const MoonVisuals = (() => {
     result.position.set(x2, y2, z2);
     return result;
   }
-  function makeTexture(canvas) {
-    const texture = new ch(canvas);
+  function makeTexture(source) {
+    const texture = new ch(source);
     texture.colorSpace = ei;
     texture.anisotropy = 4;
     return texture;
@@ -10362,6 +10362,8 @@ const MoonVisuals = (() => {
       this.backGeometry = roundedPrism(TILE_WIDTH, TILE_LENGTH, 0.094, 0.063, 0.015);
       this.ivoryGeometry = roundedPrism(TILE_WIDTH, TILE_LENGTH, 0.177, 0.067, 0.014);
       this.artGeometry = new Bl(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(-QUARTER_TURN);
+      this.backArtGeometry = new Bl(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(QUARTER_TURN);
+      this.backArt = new wa({ transparent: true, alphaTest: 0.45, toneMapped: false });
       this.stickGeometry = roundedPrism(1.5, 0.118, 0.055, 0.048, 0.011);
       this.stickMark = new gh(0.033, 16).rotateX(-QUARTER_TURN);
       this.ceramic = surface("#fbf4e5", 0.38);
@@ -10425,9 +10427,11 @@ const MoonVisuals = (() => {
       const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#47303a", 0.37), 0, -0.33);
       const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#9a7354", 0.43, 0.25), 0, -0.07);
       const liner = mesh(roundedPrism(14.79, 14.79, 0.048, 0.4, 0.019), surface("#152136", 0.52), 0, -0.044);
+      this.originalCloth = makeTexture(clothArt());
+      this.clothMaterial = new Hl({ map: this.originalCloth, roughness: 1 });
       const cloth = mesh(
         new Bl(CLOTH_WIDTH, CLOTH_WIDTH).rotateX(-QUARTER_TURN),
-        new Hl({ map: makeTexture(clothArt()), roughness: 1 }),
+        this.clothMaterial,
         0,
         FELT_HEIGHT
       );
@@ -10439,6 +10443,18 @@ const MoonVisuals = (() => {
       const consoleTop = mesh(roundedPrism(3.03, 2.76, 0.031, 0.51), surface("#18293d", 0.55), 0, 0.236);
       consoleBase.castShadow = true;
       this.scene.add(consoleBase, consoleTrim, consoleTop);
+    }
+    setArtwork({cloth, back}) {
+      const map = this.clothMaterial.map;
+      if (map.image !== (cloth ?? this.originalCloth.image)) {
+        if (map !== this.originalCloth) map.dispose();
+        this.clothMaterial.map = cloth ? makeTexture(cloth) : this.originalCloth;
+      }
+      if ((this.backArt.map?.image ?? null) !== back) {
+        this.backArt.map?.dispose();
+        this.backArt.map = back ? makeTexture(back) : null;
+        this.backArt.needsUpdate = true;
+      }
     }
     spot(point) {
       return projectTable(this.camera, point, this.host.clientWidth, this.host.clientHeight);
@@ -10585,6 +10601,9 @@ const MoonVisuals = (() => {
         piece.castShadow = true;
         piece.receiveShadow = true;
         body.add(piece);
+      }
+      if (this.backArt.map) {
+        body.add(mesh(this.backArtGeometry, this.backArt, 0, -TILE_THICKNESS / 2 - 0.015));
       }
       if (faceVisible && !location.faceDown) {
         const faceHeight = TILE_THICKNESS / 2 + 0.016;
@@ -10734,11 +10753,11 @@ const MoonVisuals = (() => {
       clearTimeout(this.sheenTimer);
       this.faceAtlas.removeEventListener("load", this.onAtlasLoad);
       const geometries = new Set([
-        this.backGeometry, this.ivoryGeometry, this.artGeometry, this.highlightGeometry,
+        this.backGeometry, this.ivoryGeometry, this.artGeometry, this.backArtGeometry, this.highlightGeometry,
         this.stickGeometry, this.stickMark
       ]);
       const materials = new Set([
-        this.ceramic, this.amber, this.highlight, this.edge, this.stickRed, this.sheenMaterial,
+        this.ceramic, this.amber, this.highlight, this.edge, this.stickRed, this.sheenMaterial, this.backArt,
         ...Array.from(this.faces.values(), face => face.material)
       ]);
       this.scene.traverse(object => {
@@ -10750,6 +10769,7 @@ const MoonVisuals = (() => {
         material.map?.dispose();
         material.dispose();
       });
+      if (this.clothMaterial.map !== this.originalCloth) this.originalCloth.dispose();
       this.renderer.dispose();
       this.host.replaceChildren();
     }
