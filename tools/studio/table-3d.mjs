@@ -7,7 +7,7 @@ import {
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ParlorCast } from "./parlor-cast.mjs";
 import { makeParlorRoom } from "./parlor-room.mjs";
-export { openSakuraPreview } from "./character-preview.mjs";
+export { openCharacterPreview } from "./character-preview.mjs";
 
 const ATLAS_COLUMNS = 8, ATLAS_CELL_WIDTH = 120, ATLAS_CELL_HEIGHT = 162;
 let studioAtlas;
@@ -122,7 +122,7 @@ function tablePoint(point) {
 }
 
 // 3D board renderer.
-var CAMERA_LOOK = [0, 0.54, 0.31];
+const defaultCameraView = { distance:100, pitch:32 };
 var CLOTH_WIDTH = 14.51;
 var DISCARD_DURATION = 190;
 function roundedPrism(width, length, height, radius, bevel = 0.014) {
@@ -231,12 +231,20 @@ function clothArt(scoreboard = false) {
   }
   return canvas;
 }
-function fitCamera(camera, width, height) {
+function fitCamera(camera, width, height, { distance, pitch }) {
   const aspect = width / height;
   camera.aspect = aspect * (aspect > 2.5 ? 0.92 : 1);
   camera.fov = 32 + Math.max(0, 2.02 - aspect) * 9;
-  camera.position.set(0, 11.65, 18.45);
-  camera.lookAt(...CAMERA_LOOK);
+  const overhead = Math.max(0, (pitch - 32) / 41);
+  const low = Math.max(0, (32 - pitch) / 22);
+  const elevation = pitch * Math.PI / 180;
+  // At a steeper angle the table occupies more height, so fit the whole
+  // tile field before applying the user's independent distance setting.
+  const radius = (21.35 + 10.6 * overhead + .6 * low) * distance / 100;
+  const lookY = .53 + .82 * low;
+  const lookZ = .34 - 1.14 * overhead;
+  camera.position.set(0, lookY + radius * Math.sin(elevation), lookZ + radius * Math.cos(elevation));
+  camera.lookAt(0, lookY, lookZ);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
@@ -293,6 +301,7 @@ export class MahjongBoard {
     this.impactPoint = null;
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(29, 1, 0.1, 75);
+    this.cameraView = defaultCameraView;
     this.frame = null;
     this.trip = null;
     this.flipping = [];
@@ -446,7 +455,6 @@ export class MahjongBoard {
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;
     if (!width || !height) return;
-    fitCamera(this.camera, width, height);
     // Supersample the tile faces even on 1x displays. Limit the drawing
     // buffer for large windows so animations can still run smoothly.
     const budget = Math.max(1, Math.sqrt(3600000 / (width * height)));
@@ -456,6 +464,15 @@ export class MahjongBoard {
       this.pixelRatio = ratio;
     }
     this.renderer.setSize(width, height, false);
+    this.frameCamera(width, height);
+  }
+  setCamera(view) {
+    this.cameraView = view;
+    this.frameCamera(this.host.clientWidth, this.host.clientHeight);
+  }
+  frameCamera(width, height) {
+    if (!width || !height) return;
+    fitCamera(this.camera, width, height, this.cameraView);
     const center2 = this.spot({ x: 0, y: 0.285, z: 0 });
     const edge = this.spot({ x: 1.55, y: 0.285, z: 0 });
     const back = this.spot({ x: 0, y: 0.285, z: -1.43 });
@@ -463,10 +480,12 @@ export class MahjongBoard {
     this.center.style.setProperty("--dial-x", center2.x + "px");
     this.center.style.setProperty("--dial-y", center2.y + "px");
     this.center.style.setProperty("--dial-width", Math.round((edge.x - center2.x) * 2) + "px");
-    this.center.style.setProperty("--dial-height", Math.round(front.y - back.y) + "px");
+    const dialHeight = Math.round(front.y - back.y);
+    this.center.style.setProperty("--dial-height", dialHeight + "px");
+    this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
       1: { x: 10.96, y: 1.05, z: 1.45 },
-      2: { x: 2.48, y: 1.72, z: -8.45 },
+      2: { x: 2.97, y: 1.72, z: -8.45 },
       3: { x: -10.96, y: 1.05, z: 1.45 }
     };
     for (const [seatText, point] of Object.entries(anchors)) {

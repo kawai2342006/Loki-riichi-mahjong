@@ -8,6 +8,7 @@ import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { parlorDesigns, parlorTorsoLift } from "./parlor-designs.mjs";
+import { hairEnvelope, sculptAnimeFace } from "./anime-face.mjs";
 
 // The exporter uses the browser FileReader API to assemble the binary container.
 globalThis.FileReader ??= class {
@@ -23,24 +24,21 @@ function material(name, color, roughness = 0.66, metalness = 0) {
 
 async function buildCharacter(name, design) {
   const mat = {
-    skin: material("Apricot porcelain", 0xffcda9, 0.59),
-    ear: material("Petal pink", 0xe88b88),
+    skin: material("Apricot skin", 0xffe1d4, 0.67),
+    ear: material("Petal pink", 0xf1b3ad),
     blush: material("Peach blush", 0xf5a08d),
     blushMark: material("Peony blush marks", 0xde756e),
-    hair: material("Black cherry hair", 0x391f32, 0.46),
-    hairLit: material("Mulberry locks", 0x572c42, 0.47),
-    hairShade: material("Plum shadows", 0x301c2e, 0.44),
-    hairDetail: material("Rosewood highlights", 0x754356, 0.53),
-    ink: material("Lash ink", 0x3a1927),
-    white: material("Vanilla eye white", 0xfff3e5, 0.39),
+    hair: material("Black cherry hair", 0x513649, 0.72),
+    hairLit: material("Mulberry locks", 0x69506a, 0.72),
+    hairShade: material("Plum shadows", 0x463346, 0.79),
+    hairDetail: material("Rosewood highlights", 0x9c6f8c, 0.82),
+    ink: material("Lash ink", 0x463143),
     iris: material("Wine iris rim", 0x58263e, 0.41),
-    irisLit: material("Pomegranate iris", 0xac4268, 0.43),
-    irisAmber: material("Honey iris reflection", 0xe99181, 0.53),
-    highlight: material("Painted catchlight", 0xfffaf2, 0.38),
+    irisLit: material("Pomegranate iris", 0xc76c9e, 0.43),
+    irisAmber: material("Rose quartz reflection", 0xffbcba, 0.53),
     mouth: material("Carmine smile", 0x763044),
-    tongue: material("Peach smile detail", 0xee9193),
-    kimono: material("Azalea silk", 0xbd4c69, 0.68),
-    drape: material("Dark rose silk", 0x90304f, 0.68),
+    kimono: material("Azalea silk", 0xde8ca5, 0.85),
+    drape: material("Dark rose silk", 0xb06989, 0.85),
     seam: material("Raspberry embroidery", 0x702642),
     obi: material("Blue spruce woven obi", 0x23615c),
     sash: material("Jade obijime", 0x45927d),
@@ -52,7 +50,7 @@ async function buildCharacter(name, design) {
   };
 
   for (const [part, color] of Object.entries(design?.palette ?? {})) mat[part].color.setHex(color);
-  const unitBall = design ? new SphereGeometry(1, 18, 12) : new SphereGeometry(1, 24, 16);
+  const unitBall = new SphereGeometry(1, 18, 12);
   const vector = coordinates => new Vector3(...coordinates);
   function group(parent, name, location = [0, 0, 0]) {
     const node = new Group();
@@ -78,12 +76,32 @@ async function buildCharacter(name, design) {
     return node;
   }
 
+  function collarPanel(parent, finish, points, width) {
+    const spine = new CatmullRomCurve3(points.map(vector));
+    const positions = [], indices = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28, point = spine.getPoint(t), direction = spine.getTangent(t);
+      const across = new Vector3(direction.y, -direction.x, 0).normalize();
+      const breadth = width * (.72 + .28 * Math.sin(t * Math.PI));
+      positions.push(...point.clone().addScaledVector(across, -breadth).toArray());
+      positions.push(...point.clone().addScaledVector(across, breadth).toArray());
+      if (i) indices.push(i*2-2, i*2-1, i*2, i*2-1, i*2+1, i*2);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    parent.add(new Mesh(geometry, finish));
+  }
+
   // Rounded garment panels and swept hair both use smooth, closed rings.
-  function ringSurface(parent, finish, rows, vertexAt, sides = 40) {
-    const vertices = [], indices = [];
+  function ringSurface(parent, finish, rows, vertexAt, sides = 40, pigmentAt) {
+    const vertices = [], indices = [], pigment = [];
     rows.forEach((row, r) => {
       for (let j = 0; j < sides; j++) {
-        vertices.push(...vertexAt(row, 2 * Math.PI * j / sides));
+        const angle = 2 * Math.PI * j / sides;
+        vertices.push(...vertexAt(row, angle));
+        if (pigmentAt) pigment.push(...pigmentAt(row, angle));
         if (r === 0) continue;
         const here = sides * r + j;
         const next = sides * r + (j + 1) % sides;
@@ -92,6 +110,7 @@ async function buildCharacter(name, design) {
     });
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    if (pigmentAt) geometry.setAttribute("color", new Float32BufferAttribute(pigment, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     const node = new Mesh(geometry, finish);
@@ -158,16 +177,15 @@ async function buildCharacter(name, design) {
   ball(costume, mat.gold, [0, 1.132, 0.248], [0.104, 0.058, 0.034]);
   flower(costume, [0, 1.135, 0.287], 0.041, [mat.cream, mat.rose]);
 
-  const collar = [[-0.162, 1.652, 0.132], [-0.092, 1.509, 0.216], [0.04, 1.371, 0.23], [0.171, 1.247, 0.203]];
-  const leftLap = cord(costume, mat.cream, collar, 0.047);
-  leftLap.scale.z = 0.93;
-  cord(costume, mat.drape, [[0.173, 1.653, 0.153], [0.105, 1.557, 0.219],
-    [-0.022, 1.436, 0.253], [-0.166, 1.248, 0.209]], 0.062);
-  cord(costume, mat.cream, [[0.148, 1.658, 0.174], [0.071, 1.558, 0.248],
-    [-0.048, 1.448, 0.271], [-0.191, 1.259, 0.214]], 0.034);
-  cord(costume, mat.gold, [[0.191, 1.635, 0.163], [0.127, 1.534, 0.248],
-    [0.006, 1.402, 0.279], [-0.133, 1.255, 0.236]], 0.008);
-  ball(costume, mat.skin, [0, 1.672, 0.015], [0.136, 0.18, 0.119]);
+  const collar = [[-.158,1.655,.141],[-.099,1.537,.209],[.019,1.385,.226],[.169,1.249,.214]];
+  collarPanel(costume, mat.cream, collar, .048);
+  const outerLap = [[.173,1.657,.150],[.108,1.548,.219],[-.024,1.422,.251],[-.174,1.250,.225]];
+  collarPanel(costume, mat.drape, outerLap, .069);
+  collarPanel(costume, mat.cream, [[.132,1.662,.156],[.081,1.546,.225],
+    [-.053,1.425,.256],[-.196,1.253,.225]], .023);
+  cord(costume, mat.gold, [[.211,1.643,.151],[.145,1.529,.225],
+    [.012,1.401,.249],[-.141,1.243,.225]], .0046);
+  ball(costume, mat.skin, [0, 1.687, 0.027], [0.111, 0.135, 0.107]);
 
   // Reuse the existing Sculta tile body for the tiny obi charm.
   const tileBinary = await readFile(new URL("../../assets/studio/models/live-scoreboard/tile.glb", import.meta.url));
@@ -208,26 +226,39 @@ async function buildCharacter(name, design) {
   const arm = makeArm(1, "Wave");
 
   const head = group(root, "Head", [0, 1.763, 0]);
-  ball(head, mat.skin, [0, 0.452, 0.015], [0.566, 0.528, 0.437]);
-  ball(head, mat.hairShade, [0, 0.501, -0.20], [0.583, 0.584, 0.378]);
+  const eyes = sculptAnimeFace(head, mat, design?.eyeScale ?? [1,1,1]);
+  const hairFinishes = new Map();
+  function paintHair(finish) {
+    if (!hairFinishes.has(finish)) {
+      const painted = finish.clone();
+      painted.vertexColors = true;
+      hairFinishes.set(finish, painted);
+    }
+    return hairFinishes.get(finish);
+  }
+  function hairPigment(along, around) {
+    const window = Math.max(0, Math.cos(around - .36));
+    const band = Math.exp(-(((along - .40 - .043 * Math.sin(around * 2)) / .13) ** 2));
+    const wash = Math.min(1, .74 + .18 * window + band * window * .12);
+    return [wash, wash * (1 - .02 * (1 - along)), Math.min(1, wash + .026 * along)];
+  }
 
   // The cap hugs the head and follows an asymmetric, lower hairline at the back.
   const style = design?.hair;
-  const hairline = Array.from({ length: 31 }, (_, i) => 1 - i / 30);
-  ringSurface(head, mat.hair, hairline, (t, angle) => {
+  const hairline = Array.from({ length: 41 }, (_, i) => 1 - i / 40);
+  const crown = ringSurface(head, paintHair(mat.hair), hairline, (t, angle) => {
     const forward = Math.max(0, Math.cos(angle));
     const nape = style === "tousled" ? 2.39 : style === "swept" ? 2.51 : 2.65;
     const maxAngle = nape - (nape - 1.158) * forward ** 2.6 + 0.055 * Math.sin(angle) * forward;
     const arc = 0.004 + t * maxAngle;
-    const radius = Math.sin(arc);
-    return [Math.sin(angle) * radius * 0.607, 0.493 + Math.cos(arc) * 0.588,
-      -0.035 + Math.cos(angle) * radius * 0.51];
-  }, 72);
+    return hairEnvelope(.493 + Math.cos(arc) * .565, angle, t);
+  }, 72, hairPigment);
+  crown.name = "Hair silhouette";
 
   function lock(finish, path, crossSections) {
     const curve = new CatmullRomCurve3(path.map(vector));
     const rows = Array.from({ length: 30 }, (_, i) => 1 - i / 29);
-    ringSurface(head, finish, rows, (t, angle) => {
+    ringSurface(head, paintHair(finish), rows, (t, angle) => {
       const sample = t * (crossSections.length - 1);
       const key = Math.min(Math.floor(sample), crossSections.length - 2);
       const blend = sample - key;
@@ -238,22 +269,25 @@ async function buildCharacter(name, design) {
       const side = new Vector3(-axial.y, axial.x, 0).normalize();
       return center.addScaledVector(side, width * Math.sin(angle))
         .addScaledVector(new Vector3(0, 0, 1), depth * Math.cos(angle)).toArray();
-    }, 28);
+    }, 28, hairPigment);
   }
 
   // The sweep is made from curved, tapered solids, with individual sculpted ends.
-  lock(mat.hairLit, [[0.136, 1.043, 0.134], [-0.081, 1.001, 0.269],
-    [-0.277, 0.863, 0.407], [-0.421, 0.667, 0.362], [-0.501, 0.519, 0.264]],
-  [[0.012,0.011],[0.133,0.062],[0.16,0.076],[0.115,0.07],[0.007,0.009]]);
-  lock(mat.hair, [[0.136, 1.055, 0.135], [0.032, 0.996, 0.319], [-0.081, 0.882, 0.425],
-    [-0.208, 0.759, 0.442], [-0.334, 0.687, 0.385]],
-  [[0.013,0.012],[0.133,0.059],[0.137,0.063],[0.09,0.055],[0.005,0.006]]);
-  lock(mat.hairLit, [[0.188, 1.054, 0.12], [0.302, 0.982, 0.226], [0.376, 0.857, 0.347],
-    [0.399, 0.747, 0.377], [0.468, 0.658, 0.327]],
-  [[0.012,0.012],[0.125,0.066],[0.109,0.062],[0.092,0.052],[0.005,0.006]]);
+  lock(mat.hairLit, [[.14,1.046,.108],[-.034,1.024,.269],[-.215,.933,.372],
+    [-.366,.782,.392],[-.488,.592,.269]],
+  [[.012,.009],[.110,.040],[.124,.055],[.096,.038],[.002,.003]]);
+  lock(mat.hair, [[.139,1.042,.17],[.083,.990,.323],[.004,.905,.422],
+    [-.102,.777,.468],[-.214,.670,.411]],
+  [[.010,.009],[.103,.041],[.116,.051],[.087,.042],[.003,.003]]);
+  lock(mat.hairLit, [[.207,1.049,.112],[.272,.989,.256],[.325,.899,.367],
+    [.366,.787,.385],[.438,.646,.324]],
+  [[.013,.010],[.108,.045],[.096,.056],[.068,.035],[.002,.003]]);
+  lock(mat.hair, [[.117,1.037,.170],[.150,.984,.325],[.198,.874,.430],
+    [.208,.760,.444],[.274,.687,.403]],
+  [[.007,.009],[.079,.033],[.077,.046],[.053,.033],[.002,.003]]);
   for (const side of [-1, 1]) {
-    ball(head, mat.skin, [side * 0.536, 0.391, 0.009], [0.104,0.143,0.076]);
-    ball(head, mat.ear, [side * 0.571, 0.393, 0.057], [0.051,0.073,0.022]);
+    ball(head, mat.skin, [side * 0.492, 0.418, 0.012], [0.086,0.126,0.078]);
+    ball(head, mat.ear, [side * 0.535, 0.417, 0.065], [0.04,0.066,0.018]);
     const tip = style === "tousled" ? [side * 0.513, 0.443, 0.173] :
       style === "swept" ? [side * 0.477, 0.304, 0.162] : [side * 0.421,0.13,0.121];
     const frontLock = [[side * 0.388,0.918,0.05], [side * 0.519,0.71,0.122],
@@ -270,10 +304,11 @@ async function buildCharacter(name, design) {
   }
   const strand = [[0.013,0.014],[0.075,0.056],[0.094,0.065],[0.062,0.039],[0.004,0.004]];
   if (style === "tousled") {
-    lock(mat.hairLit, [[-0.29,0.932,0.156],[-0.437,1.009,0.18],[-0.489,1.126,0.177],[-0.415,1.144,0.169]], strand);
-    lock(mat.hairLit, [[-0.057,1.016,-0.045],[0.002,1.121,0.008],[0.123,1.172,0.02],[0.188,1.159,0.064]], strand);
-    lock(mat.hair, [[0.384,0.919,-0.078],[0.537,0.969,-0.024],[0.629,0.911,0.011],[0.648,0.829,0.038]], strand);
-    lock(mat.hairDetail, [[0.247,1.01,0.21],[0.126,0.933,0.382],[0.014,0.811,0.453],[-0.053,0.735,0.429]], strand);
+    const wisp = [[.009,.009],[.060,.031],[.074,.036],[.044,.025],[.002,.002]];
+    lock(mat.hairLit, [[-.073,1.011,.109],[-.220,1.028,.177],[-.358,.981,.241],[-.451,.914,.267]], wisp);
+    lock(mat.hair, [[.004,1.028,-.039],[.113,1.078,.007],[.231,1.071,.066],[.312,1.029,.081]], wisp);
+    lock(mat.hairLit, [[.232,.977,.12],[.373,.947,.213],[.482,.876,.237],[.551,.814,.192]], wisp);
+    lock(mat.hairDetail, [[.186,1.017,.237],[.114,.977,.347],[.044,.895,.418],[-.047,.801,.460]], wisp);
   } else if (style === "long") {
     ball(head, mat.hairShade, [0.046,0.216,-0.26], [0.527,0.589,0.241]);
     lock(mat.hairLit, [[0.43,0.703,-0.105],[0.575,0.35,0.014],[0.56,-0.027,0.16],
@@ -282,47 +317,8 @@ async function buildCharacter(name, design) {
   } else if (style === "swept") {
     lock(mat.hairLit, [[0.155,1.028,0.121],[-0.004,1.006,0.332],[-0.203,0.835,0.448],[-0.274,0.69,0.35]], strand);
     lock(mat.hairShade, [[0.383,0.884,-0.12],[0.547,0.873,-0.23],[0.644,0.67,-0.256],[0.611,0.55,-0.254]], strand);
-    lock(mat.hairLit, [[-0.1,1.021,-0.09],[-0.18,1.129,-0.095],[-0.258,1.192,-0.03],[-0.31,1.122,0.018]], strand);
+    lock(mat.hairLit, [[-.067,1.010,-.09],[-.17,1.067,-.059],[-.285,1.047,-.011],[-.351,.983,.065]], strand);
   }
-  cord(head, mat.hairDetail, [[-0.367,0.839,0.383], [-0.264,0.943,0.38], [-0.117,1.011,0.326],
-    [0.033,1.047,0.245]], 0.01);
-  cord(head, mat.hairDetail, [[0.304,0.99,0.272], [0.404,0.886,0.333], [0.451,0.795,0.34]], 0.009);
-
-  function makeEye(side, name) {
-    const eye = group(head, name, [side * 0.224, 0.478, 0.401]);
-    eye.rotation.set(-0.018, side * 0.275, side * 0.07);
-    ball(eye, mat.ink, [0, 0.006, 0.003], [0.161, 0.116, 0.034]);
-    ball(eye, mat.white, [0, -0.008, 0.017], [0.145, 0.096, 0.027]);
-    ball(eye, mat.iris, [-side * 0.012, 0.003, 0.041], [0.087, 0.098, 0.024]);
-    ball(eye, mat.irisLit, [-side * 0.012, -0.02, 0.057], [0.075, 0.069, 0.014]);
-    ball(eye, mat.irisAmber, [-side * 0.012, -0.063, 0.062], [0.051, 0.023, 0.011]);
-    ball(eye, mat.ink, [-side * 0.012, 0.018, 0.068], [0.046, 0.065, 0.012]);
-    ball(eye, mat.highlight, [-0.033 - side * 0.012, 0.047, 0.079], [0.026, 0.028, 0.009]);
-    ball(eye, mat.highlight, [0.036 - side * 0.012, -0.036, 0.071], [0.013, 0.014, 0.007]);
-    cord(eye, mat.ink, [[side * -0.142, -0.002, 0.015], [side * -0.09, 0.076, 0.027],
-      [side * 0.021, 0.108, 0.027], [side * 0.112, 0.077, 0.023], [side * 0.177, 0.046, 0.007]], 0.016);
-    cord(eye, mat.ink, [[side * 0.108, 0.068, 0.024], [side * 0.151, 0.088, 0.01],
-      [side * 0.171, 0.111, -0.005]], 0.01, 10);
-    cord(head, mat.hair, [[side * 0.113,0.638,0.427], [side * 0.216,0.667,0.394],
-      [side * 0.323,0.653,0.349]], 0.019, 14);
-    const cheek = ball(head, mat.blush, [side * 0.32, 0.351, 0.36], [0.092, 0.043, 0.018], side * 0.08);
-    cheek.rotation.y = side * 0.49;
-    for (const d of [-0.026, 0.008, 0.041]) {
-      const mark = ball(head, mat.blushMark, [side * (0.324 + d), 0.353 + d * 0.24, 0.378 - d * 0.58],
-        [0.0055, 0.015, 0.005], -0.35);
-      mark.rotation.y = side * 0.49;
-    }
-    return eye;
-  }
-
-  const eyes = [makeEye(-1, "LeftEye"), makeEye(1, "RightEye")];
-  const eyeShape = design?.eyeScale ?? [1, 1, 1];
-  for (const eye of eyes) eye.scale.set(...eyeShape);
-  ball(head, mat.skin, [0, 0.414, 0.446], [0.048, 0.041, 0.031]);
-  ball(head, mat.mouth, [0, 0.286, 0.428], [0.088, 0.039, 0.018]);
-  ball(head, mat.tongue, [0.006, 0.268, 0.442], [0.05, 0.015, 0.006]);
-  cord(head, mat.mouth, [[-0.098,0.307,0.425], [-0.049,0.291,0.442], [0.012,0.288,0.45],
-    [0.071,0.301,0.438], [0.094,0.317,0.421]], 0.008, 15);
 
   const ornament = group(head, design ? "HairOrnament" : "BlossomClip", style === "long" ? [0.441,0.784,0.338] : [-0.469,0.779,0.338]);
   ornament.rotation.set(-0.21, style === "long" ? 0.46 : -0.46, -0.28);
@@ -343,7 +339,7 @@ async function buildCharacter(name, design) {
   }
 
   const blinkTimes = [0, 0.068, 0.12, 0.169, 0.27];
-  const eyeScale = [1, 0.48, 0.045, 0.27, 1].flatMap(y => [eyeShape[0], y * eyeShape[1], eyeShape[2]]);
+  const eyeScale = [1, 0.48, 0.045, 0.27, 1].flatMap(y => [1, y, 1]);
   const blink = new AnimationClip("Blink", -1, eyes.map(eye =>
     new VectorKeyframeTrack(`${eye.name}.scale`, blinkTimes, eyeScale)));
 
@@ -383,7 +379,10 @@ async function buildCharacter(name, design) {
         mesh.updateMatrix();
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", mesh.geometry.attributes.position.clone());
-        geometry.setAttribute("normal", mesh.geometry.attributes.normal.clone());
+        const normal = mesh.geometry.attributes.normal;
+        if (normal) geometry.setAttribute("normal", normal.clone());
+        const color = mesh.geometry.attributes.color;
+        if (color) geometry.setAttribute("color", color.clone());
         geometry.setIndex(mesh.geometry.index.clone());
         return geometry.applyMatrix4(mesh.matrix);
       });
@@ -392,14 +391,13 @@ async function buildCharacter(name, design) {
     }
   }
 
-  if (design) {
-    costume.scale.y = (1.517 + parlorTorsoLift) / 1.517;
-    head.position.y += parlorTorsoLift;
-    head.scale.set(design.faceWidth, 0.75, 0.78);
-    for (const joints of [leftArm, arm]) {
-      joints.shoulder.position.y += parlorTorsoLift;
-      joints.shoulder.position.x *= 1.09;
-    }
+  const lift = design ? parlorTorsoLift : .35;
+  costume.scale.y = (1.517 + lift) / 1.517;
+  head.position.y += lift;
+  head.scale.set(design?.faceWidth ?? .717, design ? .75 : .82, design ? .78 : .86);
+  for (const joints of [leftArm, arm]) {
+    joints.shoulder.position.y += lift;
+    joints.shoulder.position.x *= 1.09;
   }
   batchDetails(root);
   const binary = await new GLTFExporter().parseAsync(root, { binary: true, animations: [blink, wave] });

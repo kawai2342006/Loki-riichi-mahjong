@@ -242,6 +242,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .btn.config:hover:not(:disabled), .btn.primary:hover:not(:disabled) { background: #347151; color: #fff; }
 .btn:disabled { opacity: .45; }
 .btn.small { padding: .34rem .52rem; font-size: .7rem; }
+.camera-menu { position: relative; }
+#camera-btn[aria-expanded="true"] { background: #e8efe5; border-color: #aebca9; }
+.camera-panel[hidden] { display: none; }
+.camera-panel {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  z-index: 7;
+  width: 282px;
+  padding: 14px;
+  border: 1px solid #b9c4b0;
+  border-radius: 12px;
+  background: #fffdf6;
+  box-shadow: 0 12px 36px #182c2450;
+  display: grid;
+  gap: 13px;
+}
+.camera-adjust { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; }
+.camera-adjust label { color: #284b3e; font-size: .8rem; font-weight: 680; }
+.camera-adjust output { color: #3c6251; font: 700 .82rem var(--mono); }
+.camera-adjust input { grid-column: 1 / -1; width: 100%; margin: 4px 0 0; accent-color: #49735d; }
+.camera-range-ends { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: .65rem; color: #5a6c63; }
+.camera-presets { display: flex; gap: 6px; padding-top: 9px; border-top: 1px solid #e2e6dc; }
+.camera-presets .btn { flex: 1; min-height: 30px; }
 .layout {
   padding: clamp(7px, .75vw, 14px) clamp(7px, .88vw, 17px) 10px;
 }
@@ -865,6 +889,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .moon-view .dial-count { font-size: clamp(8px, 7.8cqw, 15px); }
 .moon-view .dial-wind { width: 13.5%; font-size: clamp(8px, 9.5cqw, 19px); }
 .moon-view .dial-points { font-size: clamp(8px, 8.7cqw, 18px); }
+.moon-view .moon-dial[data-low-view] { height: clamp(43px, var(--dial-height), 62px); }
+.moon-view [data-low-view] .dial-readout { gap: 0; inset: 23% 27%; }
+.moon-view [data-low-view] .dial-round { font-size: clamp(8px, 7.5cqw, 13px); }
+.moon-view [data-low-view] .dial-count { font-size: clamp(7px, 6.2cqw, 10px); }
+.moon-view [data-low-view] .dial-points { font-size: clamp(7px, 6.4cqw, 12px); transform: translate(-50%, -50%); }
+.moon-view [data-low-view] .dial-wind { width: 11%; max-width: 14px; font-size: clamp(7px, 7cqw, 11px); }
 .dial-readout {
   position: absolute;
   inset: 26% 26%;

@@ -2420,6 +2420,7 @@ const StudioWin = (() => {
     feedback(r.phase==="result"?"已返回本局結算":"已返回對局");
   }
   function showModal(which){
+    MoonStudio.closeCamera();
     if(!modal)returnFocus=document.activeElement?.closest('button')?.dataset.act||null;
     if(which==="result" && currentQuiz()){
       which=record.quizReveal===(record.quizAnswered??0)?"win-answer":"win-quiz";
@@ -2687,22 +2688,25 @@ const StudioWin = (() => {
     modal="win-effect";
     winEffect.play(StudioWin.presentation(r,q,winHand(q,true),indicators,pos));
   }
+  const illustratedCharacters=["櫻","琥珀","月夜","青葉"];
   function characterPreviewMarkup(){
-    return '<div class="character-stage" id="character-stage" role="img" aria-label="櫻色和服 3D 角色"></div>'+
+    const seat=Number($("#test-seat").value);
+    return '<div class="character-stage" id="character-stage" role="img" aria-label="'+illustratedCharacters[seat]+' 3D 角色" data-character-seat="'+seat+'"></div>'+
       '<div class="character-controls"><p id="character-status" role="status">載入角色模型中…</p>'+
       '<button type="button" class="btn" data-character-motion="Blink" disabled>眨眼</button>'+
       '<button type="button" class="btn primary" data-character-motion="Wave" disabled>揮手</button></div>';
   }
   async function mountCharacterPreview(){
     const stage=$("#character-stage"),status=$("#character-status");
+    const seat=Number(stage.dataset.characterSeat);
     const controls=[...stage.nextElementSibling.querySelectorAll("[data-character-motion]")];
     function motionChanged(name,playing){
       controls.find(control=>control.dataset.characterMotion===name)?.toggleAttribute("data-playing",playing);
       const active=controls.findLast(control=>control.hasAttribute("data-playing"));
-      status.textContent=active?active.textContent+"中…":"櫻 · 和服";
+      status.textContent=active?active.textContent+"中…":illustratedCharacters[seat];
     }
     try{
-      const preview=await MoonVisuals.openSakuraPreview(stage,motionChanged);
+      const preview=await MoonVisuals.openCharacterPreview(stage,seat,motionChanged);
       if(!stage.isConnected){preview?.dispose();return;}
       characterPreview=preview;
       for(const control of controls){

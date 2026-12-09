@@ -8,7 +8,7 @@
 <title>雀研室 · 月見牌桌 · 立直麻雀練習</title>
 <link rel="icon" href="./assets/studio/images/favicon.svg">
 
-<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261209-parlor">
+<link rel="stylesheet" href="./assets/studio/css/studio.css?v=20261209-illustrated">
 <link rel="preload" href="./assets/studio/images/actions/moon-lacquer.webp" as="image" type="image/webp" fetchpriority="low">
 <link rel="preload" href="./assets/studio/images/actions/moon-sweep.webp" as="image" type="image/webp" fetchpriority="low">
 <link rel="stylesheet" href="./assets/studio/css/actions.css?v=20261205-characters">
@@ -35,18 +35,45 @@
 }
 </script>
 <script defer src="./assets/studio/js/results.js"></script>
-<script defer src="./assets/studio/js/table-3d.js?v=20261209-parlor"></script>
-<script defer src="./assets/studio/js/table-view.js?v=20261209-parlor"></script>
+<script defer src="./assets/studio/js/table-3d.js?v=20261209-illustrated"></script>
+<script defer src="./assets/studio/js/table-view.js?v=20261209-illustrated"></script>
 <script defer src="./assets/studio/js/mortal-client.js"></script>
 <script defer src="./assets/studio/js/test-scenarios.js?v=20261205-characters"></script>
 <script defer src="./assets/studio/js/appearance.js?v=20261209-models"></script>
-<script defer src="./assets/studio/js/game.js?v=20261209-parlor"></script>
+<script defer src="./assets/studio/js/game.js?v=20261209-illustrated"></script>
 </head>
 <body>
 <header class="mast">
   <div class="mast-in">
     <div class="brand"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-word">雀研室</span><span class="brand-sub">月見牌桌</span></div>
-    <div class="head-actions"><span class="offline"><i></i> 離線單機</span><a class="btn plain" id="tenwa-link" href="./index.html">返回點和</a><a class="btn plain" id="test-mode-link" href="?test=1">測試模式</a><button type="button" class="btn plain" data-act="rules" id="rules-btn"></button><button type="button" class="btn plain" data-act="appearance" id="appearance-btn">外觀</button><button type="button" class="btn config" data-act="settings" id="settings-btn"></button></div>
+    <div class="head-actions">
+      <span class="offline"><i></i> 離線單機</span>
+      <a class="btn plain" id="tenwa-link" href="./index.html">返回點和</a>
+      <a class="btn plain" id="test-mode-link" href="?test=1">測試模式</a>
+      <button type="button" class="btn plain" data-act="rules" id="rules-btn"></button>
+      <div class="camera-menu">
+        <button type="button" class="btn plain" id="camera-btn" aria-expanded="false" aria-controls="camera-panel" disabled>鏡頭</button>
+        <section class="camera-panel" id="camera-panel" aria-labelledby="camera-btn" hidden>
+          <div class="camera-adjust">
+            <label for="camera-distance">鏡頭距離</label><output for="camera-distance" id="camera-distance-value">100%</output>
+            <input type="range" id="camera-distance" min="82" max="132" step="1" value="100">
+            <span class="camera-range-ends" aria-hidden="true"><span>拉近</span><span>拉遠</span></span>
+          </div>
+          <div class="camera-adjust">
+            <label for="camera-pitch">俯仰角度</label><output for="camera-pitch" id="camera-pitch-value">32°</output>
+            <input type="range" id="camera-pitch" min="10" max="73" step="1" value="32">
+            <span class="camera-range-ends" aria-hidden="true"><span>平視</span><span>俯視</span></span>
+          </div>
+          <div class="camera-presets" role="group" aria-label="鏡頭預設">
+            <button type="button" class="btn small" data-camera-preset="level">低視角</button>
+            <button type="button" class="btn small" data-camera-preset="overhead">俯視</button>
+            <button type="button" class="btn small" data-camera-preset="reset">還原</button>
+          </div>
+        </section>
+      </div>
+      <button type="button" class="btn plain" data-act="appearance" id="appearance-btn">外觀</button>
+      <button type="button" class="btn config" data-act="settings" id="settings-btn"></button>
+    </div>
   </div>
 </header>
 <main class="layout">

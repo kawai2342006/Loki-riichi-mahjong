@@ -1,9 +1,9 @@
 import {
-  AnimationMixer, CanvasTexture, Color, DirectionalLight, HemisphereLight, LoopOnce,
-  Mesh, MeshBasicMaterial, NeutralToneMapping, OrthographicCamera, PlaneGeometry,
-  Scene, WebGLRenderer
+  AnimationMixer, Box3, CanvasTexture, HemisphereLight, LoopOnce, Mesh, MeshBasicMaterial,
+  NeutralToneMapping, OrthographicCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
 
 function releaseMeshes(root) {
   const geometries = new Set();
@@ -36,9 +36,9 @@ function floorShadow() {
   return mesh;
 }
 
-export async function openSakuraPreview(host, onManualMotion) {
+export async function openCharacterPreview(host, seat, onManualMotion) {
   const loader = new GLTFLoader();
-  const { scene: avatar, animations } = await loader.loadAsync("./assets/studio/models/sakura/sakura.glb?v=20261209");
+  const { scene: avatar, animations } = await loader.loadAsync(avatarUrl(seat));
   if (!host.isConnected) {
     releaseMeshes(avatar);
     return null;
@@ -58,19 +58,16 @@ export async function openSakuraPreview(host, onManualMotion) {
   renderer.domElement.setAttribute("aria-hidden", "true");
   host.appendChild(renderer.domElement);
 
+  styleAvatar(avatar, .82);
+  const bounds = new Box3().setFromObject(avatar);
+  const size = bounds.getSize(new Vector3());
+  const midline = (bounds.min.y + bounds.max.y) / 2;
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
-  camera.position.set(0.42, 2.73, 7.2);
-  camera.lookAt(0.045, 1.419, 0);
+  camera.position.set(.48, midline + .74, 7.2);
+  camera.lookAt(.045, midline, 0);
   const scene = new Scene();
   const shadow = floorShadow();
-  scene.add(avatar, shadow, new HemisphereLight(0xfff4eb, 0xd5a2b5, 1.6));
-  const key = new DirectionalLight(0xffeee4, 2.45);
-  key.position.set(-3.6, 5.2, 4.8);
-  const fill = new DirectionalLight(0xffc8dd, 0.6);
-  fill.position.set(3, 2.8, 4);
-  const rim = new DirectionalLight(new Color(0xffdfbd), 2.06);
-  rim.position.set(2, 4.2, -4.3);
-  scene.add(key, fill, rim);
+  scene.add(avatar, shadow, new HemisphereLight(0xfff4eb, 0xf3cfe1, 2.2));
 
   const mixer = new AnimationMixer(avatar);
   const clips = animations.map(clip => mixer.clipAction(clip).setLoop(LoopOnce, 1));
@@ -104,7 +101,7 @@ export async function openSakuraPreview(host, onManualMotion) {
     const height = host.clientHeight;
     if (!width || !height) return;
     const ratio = width / height;
-    const halfHeight = Math.max(1.62, 1.17 / ratio);
+    const halfHeight = Math.max(size.y / 2 + .21, 1.14 / ratio);
     camera.left = -halfHeight * ratio;
     camera.right = halfHeight * ratio;
     camera.top = halfHeight;

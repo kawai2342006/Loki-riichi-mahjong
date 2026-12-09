@@ -1,6 +1,7 @@
 import { AnimationMixer, LoopOnce, MathUtils, Quaternion, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { parlorSeatAngles, parlorSeatPositions } from "./parlor-room.mjs";
+import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
 
 const castFiles = [null, "kohaku", "tsukiyo", "aoba"];
 const gestures = {
@@ -58,6 +59,7 @@ function makeActor(gltf, seat) {
   // Side faces are turned a little toward the player's view.
   model.rotation.y = parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0);
   model.scale.setScalar(scale);
+  styleAvatar(model);
   const mixer = new AnimationMixer(model);
   const clip = gltf.animations.find(animation => animation.name === "Blink");
   const blink = clip ? mixer.clipAction(clip).setLoop(LoopOnce, 1) : null;
@@ -105,7 +107,7 @@ export class ParlorCast {
 
   async load(loader, seat) {
     try {
-      const gltf = await loader.loadAsync("./assets/studio/models/parlor/" + castFiles[seat] + ".glb?v=20261209");
+      const gltf = await loader.loadAsync(avatarUrl(seat));
       if (this.disposed) {
         release({ model:gltf.scene });
         return;

@@ -18,6 +18,72 @@ const MoonStudio = (() => {
   let lastScene = null;
   let lastIndicators = null;
   let artwork = {cloth:null,back:null,models:null};
+  const cameraButton = document.querySelector("#camera-btn");
+  const cameraPanel = document.querySelector("#camera-panel");
+  const cameraMenu = cameraButton.parentElement;
+  const distance = document.querySelector("#camera-distance");
+  const pitch = document.querySelector("#camera-pitch");
+  const distanceValue = document.querySelector("#camera-distance-value");
+  const pitchValue = document.querySelector("#camera-pitch-value");
+  const cameraKey = "riichi-studio-camera:v1";
+
+  function closeCamera() {
+    cameraPanel.hidden = true;
+    cameraButton.setAttribute("aria-expanded", "false");
+  }
+
+  function readCamera() {
+    return { distance:distance.valueAsNumber, pitch:pitch.valueAsNumber };
+  }
+
+  function previewCamera() {
+    const view = readCamera();
+    distanceValue.value = view.distance + "%";
+    pitchValue.value = view.pitch + "°";
+    distance.setAttribute("aria-valuetext", distanceValue.value);
+    pitch.setAttribute("aria-valuetext", view.pitch + " 度");
+    board?.setCamera(view);
+  }
+
+  function saveCamera() {
+    try { localStorage.setItem(cameraKey, JSON.stringify(readCamera())); }
+    catch { /* The current window can still adjust the camera. */ }
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(cameraKey));
+    if (Number.isFinite(saved?.distance)) distance.value = saved.distance;
+    if (Number.isFinite(saved?.pitch)) pitch.value = saved.pitch;
+  } catch { /* Range defaults are usable when local storage is unavailable. */ }
+  previewCamera();
+
+  cameraButton.addEventListener("click", () => {
+    if (!cameraPanel.hidden) { closeCamera(); return; }
+    cameraPanel.hidden = false;
+    cameraButton.setAttribute("aria-expanded", "true");
+  });
+  cameraPanel.addEventListener("input", previewCamera);
+  cameraPanel.addEventListener("change", saveCamera);
+  cameraPanel.addEventListener("click", event => {
+    const preset = event.target.closest("[data-camera-preset]")?.dataset.cameraPreset;
+    if (!preset) return;
+    if (preset === "reset") distance.value = distance.defaultValue;
+    pitch.value = { level:12, overhead:68, reset:pitch.defaultValue }[preset];
+    previewCamera();
+    saveCamera();
+  });
+  cameraMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !cameraPanel.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCamera();
+      cameraButton.focus({ preventScroll:true });
+    }
+    if (event.key.startsWith("Arrow")) event.stopPropagation();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!cameraPanel.hidden && !cameraMenu.contains(event.target)) closeCamera();
+  });
 
   function setArtwork(assets) {
     artwork = {
@@ -50,6 +116,8 @@ const MoonStudio = (() => {
       lastScene = null;
     }
     layer.hidden = !useBoard;
+    cameraButton.disabled = !useBoard;
+    if (!useBoard) closeCamera();
     legacy.hidden = useBoard;
     table.classList.toggle("moon-view", useBoard);
     table.closest(".game-shell").classList.toggle("moon-enabled", useBoard);
@@ -174,6 +242,7 @@ const MoonStudio = (() => {
           options.refresh();
         });
         board.setArtwork(artwork);
+        board.setCamera(readCamera());
       }
       const frame = JSON.stringify([snapshot, showHands, call?.i, call?.source, call?.id,
         Array.from(winners, ([seat, win]) => [seat, win.id]), reveal?.at, focused]);
@@ -203,5 +272,5 @@ const MoonStudio = (() => {
     }
   }
 
-  return { render, wantsBoard, highlight, setArtwork };
+  return { render, wantsBoard, highlight, setArtwork, closeCamera };
 })();
