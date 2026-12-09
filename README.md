@@ -21,7 +21,7 @@ assets/
       appearance.css         自訂外觀及素材顯示
     js/
       game.js                日麻規則、設定、對局、牌譜與操作介面
-      table-3d.js            Three.js 牌桌和牌面渲染
+      table-3d.js            Three.js 牌桌、牌面和角色渲染
       table-view.js          對局及回顧畫面與牌桌同步
       results.js             和牌結算、音效與演出
       mortal-client.js       牌譜轉換與瀏覽器推論請求
@@ -31,12 +31,14 @@ assets/
     characters/              原版四個座位嘅頭像及動作立繪
     custom/                  自訂頭像、橫幅、桌布、牌背同風盤
     models/live-scoreboard/  直播記分板經典款嘅 GLB 模型同 Sculta 原稿
+    models/sakura/           櫻嘅 3D 角色模型同眨眼、揮手動畫
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
     mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
 Mortal-notices/              Mortal 與 ONNX Runtime 授權、來源及建置說明
 README.md
 STUDIO-PROMPTS.md            兩組可複製的素材生成提示詞
+tools/studio/                3D 渲染及角色模型嘅建置原始碼
 ```
 
 要改對局按鈕配色或位置，先睇 `assets/studio/css/actions.css`。要改按鈕出現條件或顯示字樣，睇 `assets/studio/js/game.js` 中的 `battleMoves`。
@@ -47,7 +49,7 @@ STUDIO-PROMPTS.md            兩組可複製的素材生成提示詞
 
 ## 用 GitHub 網頁更新
 
-已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包內嘅 `assets/`、`riichi-studio.html`、`README.md` 同 `STUDIO-PROMPTS.md` 一次拖入。等 Pages 部署成功，再開雀研室。
+已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包解壓，再按原路徑拖入包內嘅檔案同資料夾。等 Pages 部署成功，再開雀研室。
 
 如果由舊單檔 HTML 版升級到資源拆分版，用以下步驟上傳完整更新包。
 
@@ -77,10 +79,19 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 測試牌局同正式存檔分開，返回對局就可以接住打。測試模式沿用正式牌桌、角色素材同演出。要加另一個固定牌姿，可以由 `assets/studio/js/test-scenarios.js` 嘅場景開始修改。
 
+### 3D 角色
+
+喺測試模式撳「3D 角色」睇櫻嘅和服造型。角色會隔幾秒眨眼，亦可以撳「眨眼」或「揮手」即時試播。開啟系統嘅減少動態效果設定後，眨眼改為手動播放。
+
+模型同兩段動畫一併存喺 `assets/studio/models/sakura/sakura.glb`。要換上其他模型，可以沿用呢個路徑同 `Blink`、`Wave` 動畫名稱。預覽相機以 Y 軸向上、正面朝 +Z、身高約 2.85 單位嘅模型取景。腰帶吊飾用返直播記分板嘅 Sculta 牌身。
+
+要改櫻嘅模型或動畫，修改 `tools/studio/make-sakura.mjs`。喺 `tools/studio/` 安裝依賴後執行 `npm run model:sakura`，就會重建 GLB。預覽器原始碼係 `character-preview.mjs`，修改後用 `npm run build` 重建網站用嘅 JavaScript。
+
 ## 版本記錄
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.09 · 櫻 3D 角色 | 測試模式加入可眨眼、抬手同揮手嘅和服角色，兩段動畫隨 GLB 一併匯出。 |
 | 2026.12.09 · 直播記分板 3D | 以經典直播記分板嘅墨綠同暖金配色製作牌桌、風盤外殼、象牙牌身及立直棒。喺「外觀」切換模型組。 |
 | 2026.12.06 · 自訂外觀與寬版牌桌 | 五類素材可獨立切換。練習輔助、牌譜入口同練習評分移到頂列，差異導覽放進本局重點，自家頭像移到手牌區。 |
 | 2026.12.05 · 角色頭像 | 四個座位加入頭像及各自嘅自摸橫幅。電腦副露沿各自手牌方向排成一列。名牌顯示座位同打法，分數集中喺中央風盤。 |

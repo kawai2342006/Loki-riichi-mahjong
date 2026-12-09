@@ -80,7 +80,28 @@
   line-height: 1.45;
   color: #41564b;
 }
-#test-reset { min-height: 44px; }
+#test-reset, #test-character { min-height: 44px; }
+#test-character { border-color: #9aa998; background: #eaf0e7; }
+.character-stage {
+  position: relative;
+  overflow: hidden;
+  height: clamp(230px,min(57dvh,84vw),420px);
+  border: 1px solid #e3c9bd;
+  border-radius: 11px;
+  background:
+    radial-gradient(ellipse at 50% 41%,#fff8ec 5%,#f7e5da 48%,#eac8c2 100%);
+}
+.character-stage canvas { display: block; width: 100%; height: 100%; }
+.character-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .38rem;
+  margin-top: .65rem;
+}
+.character-controls .btn { min-height: 44px; min-width: 4.4em; }
+.character-controls .btn[data-playing] { outline: 2px solid #9e7365; outline-offset: -3px; }
+.character-controls #character-status { flex: 1 1 120px; margin: 0; }
 @media (max-width: 860px) {
   #test-panel {
     grid-template-columns: minmax(0,1fr) minmax(105px,36%);

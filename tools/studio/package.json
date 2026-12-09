@@ -2,6 +2,7 @@
   "name": "lokiriichi-table-build",
   "private": true,
   "scripts": {
+    "model:sakura": "node make-sakura.mjs",
     "build": "esbuild table-3d.mjs --bundle --format=iife --global-name=MoonVisuals --target=es2022 --supported:template-literal=false --minify --legal-comments=inline --outfile=../../assets/studio/js/table-3d.js"
   },
   "devDependencies": {

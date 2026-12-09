@@ -1217,6 +1217,7 @@ const StudioWin = (() => {
   let testKind="pon",testRun=null,testTimer;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
   let modal="",draft=null,confirmReset=false,returnFocus=null,winEffect=null;
+  let characterPreview=null;
   let diffs=Replay.differences(data.records);
   const live=()=>cursor===null;
   const tileSelection=()=>hovered??selected;
@@ -2342,6 +2343,11 @@ const StudioWin = (() => {
     });
     $("#test-seat").addEventListener("change",()=>showTestScenario(testKind,false));
     $("#test-reset").addEventListener("click",()=>showTestScenario(testKind,false));
+    $("#test-character").addEventListener("click",()=>{
+      if(modal)return;
+      if(testRun)showTestScenario(testKind,false);
+      showModal("character-preview");
+    });
     showTestScenario(testKind,false);
   }
   function grade(score,best){
@@ -2433,6 +2439,8 @@ const StudioWin = (() => {
   }
   function hideModal(){
     if(quizPrompt())setQuizInert(false);
+    characterPreview?.dispose();
+    characterPreview=null;
     modal="";returnFocus=null;$("#modal-host").innerHTML='';document.body.style.overflow='';
   }
   function closeModal(){
@@ -2673,10 +2681,39 @@ const StudioWin = (() => {
     modal="win-effect";
     winEffect.play(StudioWin.presentation(r,q,winHand(q,true),indicators,pos));
   }
+  function characterPreviewMarkup(){
+    return '<div class="character-stage" id="character-stage" role="img" aria-label="櫻色和服 3D 角色"></div>'+
+      '<div class="character-controls"><p id="character-status" role="status">載入角色模型中…</p>'+
+      '<button type="button" class="btn" data-character-motion="Blink" disabled>眨眼</button>'+
+      '<button type="button" class="btn primary" data-character-motion="Wave" disabled>揮手</button></div>';
+  }
+  async function mountCharacterPreview(){
+    const stage=$("#character-stage"),status=$("#character-status");
+    const controls=[...stage.nextElementSibling.querySelectorAll("[data-character-motion]")];
+    function motionChanged(name,playing){
+      controls.find(control=>control.dataset.characterMotion===name)?.toggleAttribute("data-playing",playing);
+      const active=controls.findLast(control=>control.hasAttribute("data-playing"));
+      status.textContent=active?active.textContent+"中…":"櫻 · 和服";
+    }
+    try{
+      const preview=await MoonVisuals.openSakuraPreview(stage,motionChanged);
+      if(!stage.isConnected){preview?.dispose();return;}
+      characterPreview=preview;
+      for(const control of controls){
+        control.disabled=false;
+        control.addEventListener("click",()=>preview.play(control.dataset.characterMotion));
+      }
+      motionChanged("",false);
+    }catch(error){
+      if(!stage.isConnected)return;
+      console.warn("Could not open the 3D character preview",error);
+      status.textContent="未能載入 3D 角色，請關閉視窗後重試。";
+    }
+  }
   function modalRender(){
     const v=view(),end=v.state?.result;
     const titles={settings:"對局設定",appearance:"外觀",training:"練習輔助",rules:"玩法與局例",compare:"攻守比較","call-detail":"比較動作",result:end?resultTitle(end):"本局結算",
-      "win-quiz":"番符計算練習","win-answer":"番符答案"};
+      "win-quiz":"番符計算練習","win-answer":"番符答案","character-preview":"3D 角色"};
     const quiz=quizPrompt(),wide=quiz||["compare","call-detail","result"].includes(modal);
     let body="";
     if(modal==="settings")body=settings();
@@ -2688,12 +2725,14 @@ const StudioWin = (() => {
     if(modal==="result")body=resultView(v);
     if(modal==="win-quiz")body=quizView(currentQuiz());
     if(modal==="win-answer")body=quizAnswer(currentQuiz());
+    if(modal==="character-preview")body=characterPreviewMarkup();
     document.body.style.overflow="hidden";
     $("#modal-host").innerHTML='<div class="shade"><section class="dialog '+(wide?"wide ":"")+(quiz?"quiz-dialog":"")+'" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1">'+
       '<div class="dialog-head"><h2 id="dialog-title">'+titles[modal]+'</h2>'+
       (quiz?'':button("close",icon("close",17),"xbtn",' aria-label="關閉"'))+'</div>'+body+'</section></div>';
     if(modal==="rules")$("#license-text").textContent=FONT_NOTICE;
     if(modal==="appearance")StudioAppearance.populate($("#appearance-form"));
+    if(modal==="character-preview")mountCharacterPreview();
   }
   function csv(){
     const quote=xs=>xs.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',');

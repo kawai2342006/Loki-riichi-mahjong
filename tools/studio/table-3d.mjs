@@ -5,6 +5,7 @@ import {
   ShadowMaterial, Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+export { openSakuraPreview } from "./character-preview.mjs";
 
 const ATLAS_COLUMNS = 8, ATLAS_CELL_WIDTH = 120, ATLAS_CELL_HEIGHT = 162;
 let studioAtlas;
