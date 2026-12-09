@@ -824,6 +824,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #moon-layer, #moon-canvas { position: absolute; inset: 0; }
 #moon-canvas canvas { display: block; width: 100%; height: 100%; }
 .game-shell.moon-enabled {
+  --felt-height: calc(100dvh - 217px - clamp(56px,12.6dvh,129px));
   border-color: #38516a;
   background: #111d2d;
   box-shadow: 0 10px 25px #14273336;
@@ -855,7 +856,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   left: var(--dial-x, 50%);
   top: var(--dial-y, 50%);
   width: clamp(88px, var(--dial-width, 16cqw), 208px);
+  height: clamp(50px, var(--dial-height, 7cqw), 124px);
+  aspect-ratio: auto;
+  border-radius: 20% / 26%;
 }
+.moon-view .dial-readout { gap: 1px; inset: 25% 25%; }
+.moon-view .dial-round { font-size: clamp(9px, 10cqw, 23px); }
+.moon-view .dial-count { font-size: clamp(8px, 7.8cqw, 15px); }
+.moon-view .dial-wind { width: 13.5%; font-size: clamp(8px, 9.5cqw, 19px); }
+.moon-view .dial-points { font-size: clamp(8px, 8.7cqw, 18px); }
 .dial-readout {
   position: absolute;
   inset: 26% 26%;
@@ -993,6 +1002,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   bottom: auto;
   transform: translate(-50%, -50%);
 }
+.moon-view .moon-seat[data-character-model] {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #bf9c6277;
+  border-radius: 6px;
+  background: #182332e8;
+  box-shadow: 0 2px 10px #100c1680;
+}
+.moon-view .moon-seat[data-character-model] .seat-picture {
+  width: clamp(16px,1.5cqw,22px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.moon-view .moon-seat[data-character-model] .seat-avatar { display: none; }
+.moon-view .moon-seat[data-character-model] .moon-wind { inset: 0; width: 100%; }
+.moon-view .moon-seat[data-character-model] .moon-name { min-width: 0; padding: 2px 5px; border: 0; background: none; }
+.moon-view .moon-seat[data-character-model]:is(.moon-active,.moon-calling) { border-color: #ffdba6; }
 .seat-picture {
   position: relative;
   display: block;

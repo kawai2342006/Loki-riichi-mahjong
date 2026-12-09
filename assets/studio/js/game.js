@@ -1214,6 +1214,7 @@ const StudioWin = (() => {
   let reviewRedo=null,replayPlaying=false,replayTimer;
   let moveVariant=null,ownOptionsSkipped=false;
   let timer,botWait=null,callFlash=null,winReveal=null,discardMotion=null,ronNotice=null;
+  let characterCue=null;
   let testKind="pon",testRun=null,testTimer;
   let queuedReply=r.phase==="response"?data.queuedReply??null:null;
   let modal="",draft=null,confirmReset=false,returnFocus=null,winEffect=null;
@@ -1785,11 +1786,13 @@ const StudioWin = (() => {
     const impact=stage==="strike"?strikeEffect:"";
     const motion=discardMotion;
     discardMotion=null;
+    const cue=live()?characterCue:null;
+    characterCue=null;
     const showHands=data.prefs.show && !reviewQuestion();
     if(MoonStudio.render(s,{
       activeSeat:v.state?.phase==="result"?null:s.turn, target, call, showHands, winners, reveal, focused,
       lastDiscard:last, motion, sortedHand, bonusCount, roundLabel:roundText(s), names:pos,
-      number:num, seatNames, refresh
+      number:num, seatNames, refresh, characterCue:cue, scene:cursor??record
     })){
       showSeatEffects(stamp+impact);
       return;
@@ -2230,6 +2233,7 @@ const StudioWin = (() => {
       isDiscard?{seat:source,id:win.id,order:discard.ts}:{seat:source,id:win.id,hand:"kan"};
     const reveal={kind,flip,before,stage:"word",at:performance.now(),target};
     winReveal=reveal;
+    characterCue={kind,winners:end.wins.map(winner=>winner.i)};
     setQuizInert(true);
     feedback(end.wins.map(win=>pos[win.i]).join("、")+Game.kindName(kind));
     const beats=[["word",winWordDuration]];
@@ -2249,6 +2253,7 @@ const StudioWin = (() => {
   function holdWinningHands(reveal){
     reveal.stage="hands";
     reveal.at=performance.now();
+    characterCue={kind:"reveal",winners:r.result.wins.map(winner=>winner.i)};
     refresh();
     setTimeout(()=>{
       if(winReveal!==reveal)return;
@@ -2271,6 +2276,7 @@ const StudioWin = (() => {
       discardMotion={order:r.ps[event.i].river.at(-1).ts,origin};
     }
     const flash=callAnnouncement(event);
+    characterCue=event.i>0 && r.phase!=="result"?{kind:flash?.kind??(event.rinshan?"draw":event.kind),i:event.i}:null;
     if(flash){
       callFlash=flash;
       feedback(pos[flash.i]+Game.kindName(flash.kind));

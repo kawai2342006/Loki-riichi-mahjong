@@ -2,9 +2,11 @@ import {
   CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping,
   PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderChunk,
-  ShadowMaterial, Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
+  Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { ParlorCast } from "./parlor-cast.mjs";
+import { makeParlorRoom } from "./parlor-room.mjs";
 export { openSakuraPreview } from "./character-preview.mjs";
 
 const ATLAS_COLUMNS = 8, ATLAS_CELL_WIDTH = 120, ATLAS_CELL_HEIGHT = 162;
@@ -27,7 +29,7 @@ var TILE_THICKNESS = 0.278;
 var FELT_HEIGHT = 0.028;
 var STANDING_TILT = QUARTER_TURN;
 var HAND_Z = 6.43;
-var RIVER_SCALE = 0.88;
+var RIVER_SCALE = 0.955;
 var RIVER_START = 2.31;
 var MELD_SCALE = 0.82;
 function toTable(seat, point) {
@@ -63,7 +65,7 @@ function faceWidth(turned, scale) {
 function riverPositions(river) {
   const laid = river;
   const rowCount = Math.ceil(laid.length / 6);
-  const rowStep = Math.min(0.825, 3.16 / Math.max(rowCount - 1, 1));
+  const rowStep = Math.min(0.89, 3.16 / Math.max(rowCount - 1, 1));
   const scale = Math.min(RIVER_SCALE, (rowStep - 0.05) / TILE_LENGTH);
   const rowGap = 0.027;
   const footprint = (TILE_WIDTH * 5 + TILE_LENGTH) * scale + 5 * rowGap;
@@ -120,7 +122,7 @@ function tablePoint(point) {
 }
 
 // 3D board renderer.
-var CAMERA_LOOK = [0, 0.09, 0.66];
+var CAMERA_LOOK = [0, 0.54, 0.31];
 var CLOTH_WIDTH = 14.51;
 var DISCARD_DURATION = 190;
 function roundedPrism(width, length, height, radius, bevel = 0.014) {
@@ -231,9 +233,9 @@ function clothArt(scoreboard = false) {
 }
 function fitCamera(camera, width, height) {
   const aspect = width / height;
-  camera.aspect = aspect * (aspect > 1.8 ? 0.91 : 1);
-  camera.fov = 29 + Math.max(0, 1.54 - aspect) * 15;
-  camera.position.set(0, 15.9, 13.45);
+  camera.aspect = aspect * (aspect > 2.5 ? 0.92 : 1);
+  camera.fov = 32 + Math.max(0, 2.02 - aspect) * 9;
+  camera.position.set(0, 11.65, 18.45);
   camera.lookAt(...CAMERA_LOOK);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
@@ -340,6 +342,8 @@ export class MahjongBoard {
     };
     this.faceAtlas.addEventListener("load", this.onAtlasLoad);
     this.buildTable();
+    this.scene.add(makeParlorRoom());
+    this.cast = new ParlorCast(this.scene, this.labels, () => this.resize());
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
     canvas.addEventListener("webglcontextlost", (event) => {
@@ -363,14 +367,6 @@ export class MahjongBoard {
     const bounce = new DirectionalLight("#92b9ff", 0.88);
     bounce.position.set(7.4, 7.2, -9.3);
     this.scene.add(atmosphere, lamp, bounce);
-    const floor = mesh(
-      new PlaneGeometry(100, 100).rotateX(-QUARTER_TURN),
-      new ShadowMaterial({ opacity: 0.4, transparent: true }),
-      0,
-      -1.08
-    );
-    floor.receiveShadow = true;
-    this.scene.add(floor);
     const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#181720", 0.53), 0, -0.72);
     const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#47303a", 0.37), 0, -0.33);
     const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#9a7354", 0.43, 0.25), 0, -0.07);
@@ -462,17 +458,20 @@ export class MahjongBoard {
     this.renderer.setSize(width, height, false);
     const center2 = this.spot({ x: 0, y: 0.285, z: 0 });
     const edge = this.spot({ x: 1.55, y: 0.285, z: 0 });
+    const back = this.spot({ x: 0, y: 0.285, z: -1.43 });
+    const front = this.spot({ x: 0, y: 0.285, z: 1.45 });
     this.center.style.setProperty("--dial-x", center2.x + "px");
     this.center.style.setProperty("--dial-y", center2.y + "px");
     this.center.style.setProperty("--dial-width", Math.round((edge.x - center2.x) * 2) + "px");
+    this.center.style.setProperty("--dial-height", Math.round(front.y - back.y) + "px");
     const anchors = {
-      1: { x: 0.68, y: 0.58, z: 8.65 },
-      2: { x: -8.15, y: 0.58, z: 6.32 },
-      3: { x: -0.68, y: 0.58, z: 8.65 }
+      1: { x: 10.96, y: 1.05, z: 1.45 },
+      2: { x: 2.48, y: 1.72, z: -8.45 },
+      3: { x: -10.96, y: 1.05, z: 1.45 }
     };
     for (const [seatText, point] of Object.entries(anchors)) {
       const seat = Number(seatText);
-      const position = this.spot(toTable(seat, point));
+      const position = this.spot(point);
       const label = this.labels[seat];
       const halfWidth = label.offsetWidth / 2 + 8;
       const halfHeight = label.offsetHeight / 2 + 8;
@@ -619,16 +618,20 @@ export class MahjongBoard {
     );
   }
   sendToRiver(tile, seat, origin) {
-    const start2 = seat === 0 && origin ? this.screenStart(origin) : new Vector3(seat === 0 ? 0.8 : 3.23, 0.49, HAND_Z - 0.14);
+    const hand = seat ? this.cast.discardOrigin(seat) : null;
+    const start2 = hand ? tile.parent.worldToLocal(hand) : seat === 0 && origin ? this.screenStart(origin) :
+      new Vector3(seat === 0 ? 0.8 : 3.23, 0.49, HAND_Z - 0.14);
     if (!start2) return;
     const end = tile.position.clone();
     const scale = tile.scale.x;
-    this.trip = { tile, start: start2, end, scale, seat, age: performance.now() };
+    this.trip = { tile, start: start2, end, scale, seat, age: performance.now() + (hand ? 92 : 0) };
     tile.position.copy(start2);
     tile.userData.body.rotation.x = STANDING_TILT;
     if (seat === 0) tile.scale.setScalar(scale * 1.31);
   }
-  update(game2, { discardOrder, origin, showHands, reveal, focused }) {
+  update(game2, { discardOrder, origin, showHands, reveal, focused, characterCue, resetCast }) {
+    if (resetCast) this.cast.reset();
+    this.cast.cue(characterCue);
     this.pieces.clear();
     this.trip = null;
     this.flipping = [];
@@ -723,9 +726,13 @@ export class MahjongBoard {
         });
       }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
+      const cast = this.cast.tick(now);
       this.renderer.render(this.scene, this.camera);
-      if (this.trip || this.flipping.length) this.paint();
-      else if (this.hasDora) this.sheenTimer = setTimeout(() => this.paint(), nextSheen);
+      if (this.trip || this.flipping.length || cast.animating) this.paint();
+      else {
+        const delay = Math.min(this.hasDora ? nextSheen : Infinity, cast.wake);
+        if (Number.isFinite(delay)) this.sheenTimer = setTimeout(() => this.paint(), delay);
+      }
     });
   }
   dispose() {
@@ -733,6 +740,7 @@ export class MahjongBoard {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     clearTimeout(this.sheenTimer);
     this.faceAtlas.removeEventListener("load", this.onAtlasLoad);
+    this.cast.dispose();
     this.setModels(null);
     const geometries = new Set([
       this.backGeometry, this.ivoryGeometry, this.artGeometry, this.backArtGeometry, this.highlightGeometry,

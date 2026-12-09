@@ -21,7 +21,7 @@ assets/
       appearance.css         自訂外觀及素材顯示
     js/
       game.js                日麻規則、設定、對局、牌譜與操作介面
-      table-3d.js            Three.js 牌桌、牌面和角色渲染
+      table-3d.js            Three.js 牌桌、牌面、茶屋及角色渲染
       table-view.js          對局及回顧畫面與牌桌同步
       results.js             和牌結算、音效與演出
       mortal-client.js       牌譜轉換與瀏覽器推論請求
@@ -32,6 +32,7 @@ assets/
     custom/                  自訂頭像、橫幅、桌布、牌背同風盤
     models/live-scoreboard/  直播記分板經典款嘅 GLB 模型同 Sculta 原稿
     models/sakura/           櫻嘅 3D 角色模型同眨眼、揮手動畫
+    models/parlor/           實戰三位電腦對手嘅 3D 模型
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
     mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
@@ -65,6 +66,8 @@ tools/studio/                3D 渲染及角色模型嘅建置原始碼
 
 ## 本機試玩
 
+雀研室以 PC 瀏覽器嘅滑鼠操作為主。月見茶屋同立體對手需要瀏覽器支援 WebGL 2。
+
 將更新包解壓合併入完整專案。打開終端機並切換到專案根目錄，執行以下指令。
 
 ```sh
@@ -87,10 +90,23 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 要改櫻嘅模型或動畫，修改 `tools/studio/make-sakura.mjs`。喺 `tools/studio/` 安裝依賴後執行 `npm run model:sakura`，就會重建 GLB。預覽器原始碼係 `character-preview.mjs`，修改後用 `npm run build` 重建網站用嘅 JavaScript。
 
+### 月見茶屋
+
+開啟普通對局即可見到三位電腦對手坐喺牌桌旁。自家沿用第一身出牌視角。名牌顯示座位同打法，各家分數喺中央風盤。角色會眨眼，摸牌、打牌、鳴牌、立直及和牌時會郁手。喺測試模式揀電腦座位再撳對應操作，可以直接睇鳴牌同和牌動作。
+
+| 位置 | 角色 | 模型 |
+| --- | --- | --- |
+| 下家 | 琥珀 | `assets/studio/models/parlor/kohaku.glb` |
+| 對家 | 月夜 | `assets/studio/models/parlor/tsukiyo.glb` |
+| 上家 | 青葉 | `assets/studio/models/parlor/aoba.glb` |
+
+角色配色同髮型喺 `tools/studio/parlor-designs.mjs`。喺 `tools/studio/` 執行 `npm run model:parlor` 可重新匯出三個 GLB。替換模型時，保持 Y 軸向上、正面朝 +Z，沿用 `Head`、`RestShoulder`、`RestElbow`、`RestWrist`、`WaveShoulder`、`WaveElbow`、`WaveWrist` 節點同 `Blink` 動畫。`parlor-cast.mjs` 負責座位同牌局姿勢，`parlor-room.mjs` 負責茶屋場景。改完渲染程式後執行 `npm run build`。
+
 ## 版本記錄
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.09 · 月見茶屋 | PC 實戰加入三位坐枱嘅和風 3D 電腦對手，手部姿勢跟隨牌局動作。牌桌改用較低視角，中央風盤按透視取景。 |
 | 2026.12.09 · 櫻 3D 角色 | 測試模式加入可眨眼、抬手同揮手嘅和服角色，兩段動畫隨 GLB 一併匯出。 |
 | 2026.12.09 · 直播記分板 3D | 以經典直播記分板嘅墨綠同暖金配色製作牌桌、風盤外殼、象牙牌身及立直棒。喺「外觀」切換模型組。 |
 | 2026.12.06 · 自訂外觀與寬版牌桌 | 五類素材可獨立切換。練習輔助、牌譜入口同練習評分移到頂列，差異導覽放進本局重點，自家頭像移到手牌區。 |

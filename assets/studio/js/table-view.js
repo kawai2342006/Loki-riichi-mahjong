@@ -15,6 +15,7 @@ const MoonStudio = (() => {
   let board = null;
   let unavailable = typeof ResizeObserver === "undefined";
   let lastFrame = "";
+  let lastScene = null;
   let lastIndicators = null;
   let artwork = {cloth:null,back:null,models:null};
 
@@ -46,6 +47,7 @@ const MoonStudio = (() => {
       board.dispose();
       board = null;
       lastFrame = "";
+      lastScene = null;
     }
     layer.hidden = !useBoard;
     legacy.hidden = useBoard;
@@ -155,7 +157,7 @@ const MoonStudio = (() => {
   function render(snapshot, options) {
     const {
       activeSeat, target, call, showHands, winners, reveal, focused, lastDiscard, motion, sortedHand, bonusCount,
-      roundLabel, names, seatNames, number
+      roundLabel, names, seatNames, number, characterCue, scene
     } = options;
     renderCounters(snapshot, activeSeat, roundLabel, names, number);
     renderSeats(snapshot, activeSeat, call?.i, seatNames);
@@ -175,17 +177,21 @@ const MoonStudio = (() => {
       }
       const frame = JSON.stringify([snapshot, showHands, call?.i, call?.source, call?.id,
         Array.from(winners, ([seat, win]) => [seat, win.id]), reveal?.at, focused]);
-      if (frame !== lastFrame) {
+      const resetCast = lastScene !== scene;
+      if (frame !== lastFrame || characterCue || resetCast) {
         const players = boardState(snapshot, call, winners, sortedHand, bonusCount);
         board.update({ players, discardCount: lastDiscard }, {
           discardOrder: motion?.order,
           origin: motion?.origin,
           showHands,
           reveal,
-          focused
+          focused,
+          characterCue,
+          resetCast
         });
         describe(players, names, showHands);
         lastFrame = frame;
+        lastScene = scene;
       }
       highlight(target);
       return true;

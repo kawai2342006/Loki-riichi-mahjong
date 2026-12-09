@@ -1,0 +1,187 @@
+import { AnimationMixer, LoopOnce, MathUtils, Quaternion, Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { parlorSeatAngles, parlorSeatPositions } from "./parlor-room.mjs";
+
+const castFiles = [null, "kohaku", "tsukiyo", "aoba"];
+const gestures = {
+  draw:      { time:310, hand:[.47,-.14,.52], nod:.12 },
+  discard:   { time:380, hand:[.34,-.21,.57], nod:.12 },
+  reach:     { time:670, hand:[.23,-.13,.57], nod:.24 },
+  chi:       { time:580, hand:[.40,-.13,.56], other:[-.29,-.21,.49], nod:.23 },
+  pon:       { time:580, hand:[.46,-.10,.53], other:[-.34,-.19,.50], nod:.28 },
+  daiminkan: { time:690, hand:[.43,-.06,.53], other:[-.41,-.13,.49], nod:.24 },
+  ankan:     { time:690, hand:[.43,-.06,.53], other:[-.41,-.13,.49], nod:.24 },
+  kakan:     { time:690, hand:[.43,-.06,.53], other:[-.41,-.13,.49], nod:.24 },
+  ron:       { time:860, hand:[.57,.31,.28], nod:-.17 },
+  tsumo:     { time:860, hand:[.46,.36,.32], nod:-.20 },
+  reveal:    { time:780, hand:[.36,-.23,.58], other:[-.37,-.23,.55], nod:.30 }
+};
+
+const down = new Vector3(0, -1, 0);
+const smooth = value => value * value * (3 - 2 * value);
+const mix = MathUtils.lerp;
+
+// The mesh has articulated sleeves. Solve the two joints so the hand can
+// approach the rack at a fixed position even as the body faces a different way.
+function reach({ shoulder, elbow, wrist, side }, x, height, depth, lift) {
+  const point = shoulder.position;
+  const delta = new Vector3(x - point.x, height, depth - point.z);
+  const upper = elbow.position.length();
+  const lower = wrist.position.length();
+  const distance = MathUtils.clamp(delta.length(), 0.045, upper + lower - 0.004);
+  const axis = delta.normalize();
+  const pole = new Vector3(side * 0.82, -0.46, -0.15);
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  const center = (distance * distance + upper * upper - lower * lower) / (2 * distance);
+  const bend = Math.sqrt(Math.max(0, upper * upper - center * center));
+  const elbowOffset = axis.clone().multiplyScalar(center).addScaledVector(pole, bend);
+  shoulder.quaternion.setFromUnitVectors(down, elbowOffset.clone().normalize());
+  const second = axis.multiplyScalar(distance).sub(elbowOffset).normalize();
+  const inverseShoulder = shoulder.quaternion.clone().invert();
+  elbow.quaternion.setFromUnitVectors(wrist.position.clone().normalize(), second.applyQuaternion(inverseShoulder));
+  const wristPose = new Quaternion().setFromUnitVectors(down, new Vector3(-side * 0.12, -0.19 + lift * 1.9, 1).normalize());
+  wrist.quaternion.copy(shoulder.quaternion).multiply(elbow.quaternion).invert().multiply(wristPose);
+}
+
+function makeActor(gltf, seat) {
+  const model = gltf.scene;
+  const group = (part, prefix = "") => model.getObjectByName(prefix + part);
+  const arm = (prefix, side) => ({ side, shoulder: group("Shoulder", prefix), elbow: group("Elbow", prefix), wrist: group("Wrist", prefix) });
+  const left = arm("Rest", -1), right = arm("Wave", 1), head = group("Head");
+  if (!head || [left,right].some(joints => !joints.shoulder || !joints.elbow || !joints.wrist)) {
+    throw new Error("Missing arm or head joints in " + castFiles[seat]);
+  }
+  const [x, , z] = parlorSeatPositions[seat];
+  const scale = seat === 2 ? 2.12 : 2.04;
+  const chest = seat === 2 ? 0.92 : 0.83;
+  model.position.set(x, chest - right.shoulder.position.y * scale, z);
+  // Side faces are turned a little toward the player's view.
+  model.rotation.y = parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0);
+  model.scale.setScalar(scale);
+  const mixer = new AnimationMixer(model);
+  const clip = gltf.animations.find(animation => animation.name === "Blink");
+  const blink = clip ? mixer.clipAction(clip).setLoop(LoopOnce, 1) : null;
+  const now = performance.now();
+  const actor = { model, left, right, head, mixer, blink, last:now, nextBlink:now + 2200 + seat * 740, cue:null };
+  poseActor(actor, 0, null, seat === 2 ? 0 : seat === 1 ? 0.10 : -0.10);
+  return actor;
+}
+
+function poseActor(actor, amt, gesture, glance = 0) {
+  const { left, right, head } = actor;
+  const [rx, ry, rz] = gesture?.hand ?? [.42,-.23,.44];
+  const [lx, ly, lz] = gesture?.other ?? [-.42,-.23,.44];
+  reach(left, mix(-.42,lx,amt), mix(-.23,ly,amt), mix(.44,lz,amt), 0);
+  reach(right, mix(.42,rx,amt), mix(-.23,ry,amt), mix(.44,rz,amt), Math.max(0,ry) * amt);
+  head.rotation.set(.075 + (gesture?.nod ?? 0) * amt, glance * (1 - amt * .6), -.018 + amt * .045);
+}
+
+function release(actor) {
+  if (!actor) return;
+  actor.mixer?.stopAllAction();
+  actor.mixer?.uncacheRoot(actor.model);
+  actor.model.removeFromParent();
+  const geometry = new Set(), materials = new Set();
+  actor.model.traverse(node => {
+    if (!node.isMesh) return;
+    geometry.add(node.geometry);
+    materials.add(node.material);
+  });
+  for (const asset of geometry) asset.dispose();
+  for (const asset of materials) asset.dispose();
+}
+
+export class ParlorCast {
+  constructor(scene, labels, onReady) {
+    this.scene = scene;
+    this.labels = labels;
+    this.onReady = onReady;
+    this.actors = new Map();
+    this.animations = matchMedia("(prefers-reduced-motion: reduce)");
+    this.disposed = false;
+    const loader = new GLTFLoader();
+    for (let seat = 1; seat <= 3; seat++) this.load(loader, seat);
+  }
+
+  async load(loader, seat) {
+    try {
+      const gltf = await loader.loadAsync("./assets/studio/models/parlor/" + castFiles[seat] + ".glb?v=20261209");
+      if (this.disposed) {
+        release({ model:gltf.scene });
+        return;
+      }
+      let actor;
+      try { actor = makeActor(gltf, seat); }
+      catch (error) { release({ model:gltf.scene }); throw error; }
+      this.actors.set(seat, actor);
+      this.scene.add(actor.model);
+      this.labels[seat].setAttribute("data-character-model", "");
+      this.onReady();
+    } catch (error) {
+      if (!this.disposed) console.warn("Could not load table character " + castFiles[seat], error);
+    }
+  }
+
+  cue(event, now = performance.now()) {
+    if (this.animations.matches || !event) return;
+    const gesture = gestures[event.kind];
+    if (!gesture) return;
+    const seats = event.winners ?? [event.i];
+    for (const seat of seats) {
+      const actor = this.actors.get(seat);
+      if (actor) actor.cue = { gesture, started:now, kind:event.kind };
+    }
+  }
+
+  discardOrigin(seat) {
+    const actor = this.actors.get(seat);
+    if (!actor) return null;
+    return actor.model.localToWorld(new Vector3(.36, actor.right.shoulder.position.y - .19, .69));
+  }
+
+  tick(now) {
+    let animating = false, wake = Infinity;
+    for (const [seat, actor] of this.actors) {
+      const glance = seat === 1 ? .10 : seat === 3 ? -.10 : 0;
+      const elapsed = Math.max(0, now - actor.last) / 1000;
+      actor.last = now;
+      if (actor.cue) {
+        const { gesture, started } = actor.cue;
+        const progress = MathUtils.clamp((now - started) / gesture.time, 0, 1);
+        const amount = progress < .31 ? smooth(progress / .31) : 1 - smooth((progress - .31) / .69);
+        poseActor(actor, amount, gesture, glance);
+        if (progress === 1) actor.cue = null;
+        else animating = true;
+      }
+      if (actor.blink && !this.animations.matches) {
+        if (actor.blink.isRunning()) {
+          actor.mixer.update(elapsed);
+          animating = actor.blink.isRunning() || animating;
+        } else if (now >= actor.nextBlink) {
+          actor.blink.reset().play();
+          actor.nextBlink = now + 3000 + Math.random() * 2100;
+          animating = true;
+        }
+        wake = Math.min(wake, Math.max(18, actor.nextBlink - now));
+      }
+    }
+    return { animating, wake };
+  }
+
+  reset() {
+    for (const [seat, actor] of this.actors) {
+      if (!actor.cue) continue;
+      actor.cue = null;
+      poseActor(actor, 0, null, seat === 1 ? .10 : seat === 3 ? -.10 : 0);
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    for (const [seat, actor] of this.actors) {
+      this.labels[seat].removeAttribute("data-character-model");
+      release(actor);
+    }
+    this.actors.clear();
+  }
+}
