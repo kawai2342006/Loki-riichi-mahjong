@@ -1,0 +1,8 @@
+# Shared tile body. The game prints the live face and optional back artwork.
+back = box(0.636, 0.876, 0.104)
+  | bevel(vertical, 0.061, segs=5) | align(z, min, -0.139) | smooth(36)
+  | mat("Satin celadon", color=(0.106, 0.228, 0.147), roughness=0.42)
+
+ivory = box(0.636, 0.876, 0.174)
+  | bevel(vertical, 0.061, segs=5) | align(z, min, -0.036) | smooth(36)
+  | mat("Warm ivory porcelain", color=(0.88, 0.796, 0.650), roughness=0.39)

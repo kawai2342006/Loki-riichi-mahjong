@@ -2866,10 +2866,13 @@ const StudioWin = (() => {
     updateAppearance();
     if(!form.isConnected){refresh();return;}
     for(const control of controls)control.disabled=false;
-    if(result.missing || !result.saved){
+    if(result.missing || result.modelMissing || !result.saved){
       refresh();
-      status.textContent=(result.missing?"有 "+result.missing+" 張素材未找到，已用原版補上。":"外觀已套用。")+
-        (result.saved?"":"瀏覽器未能記住這次設定。");
+      status.textContent=[
+        result.modelMissing?"3D 模型未能載入，已使用原版模型。":"",
+        result.missing?"有 "+result.missing+" 張圖片未找到，已用原版補上。":"",
+        result.saved?"":"瀏覽器未能記住這次設定。"
+      ].filter(Boolean).join(" ");
     }else{
       closeModal();feedback("外觀已套用");
     }

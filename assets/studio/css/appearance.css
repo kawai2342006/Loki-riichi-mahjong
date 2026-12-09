@@ -56,3 +56,43 @@
   mask-image: none;
   background: linear-gradient(90deg,#091525c2,#0915254a 42%,transparent 57%);
 }
+
+.game-shell[data-live-scoreboard] { border-color: #50715e; background: #10251e; }
+.game-shell[data-live-scoreboard] .table.moon-view {
+  background: radial-gradient(ellipse at 50% 31%,#1c392d,#10251e 64%,#0b1914);
+}
+.game-shell[data-live-scoreboard] .table:not(.moon-view):not([data-custom-cloth]) {
+  border-color: #375649;
+  background: radial-gradient(ellipse at 45% 32%,#2e634b,#214f3b 46%,#183e2e);
+}
+.game-shell[data-live-scoreboard] .table:not([data-custom-dial]) .moon-dial {
+  border-color: #b9a371;
+  background: linear-gradient(155deg,#36493af6,#172721f5 74%);
+  box-shadow: inset 0 0 0 2px #172b23, inset 0 0 0 4px #bba47245, 0 5px 12px #071710a6;
+}
+.game-shell[data-live-scoreboard] .dial-readout {
+  border-color: #6b8c74;
+  background: radial-gradient(ellipse at 50% 15%,#294a38,#13251e 81%);
+  box-shadow: inset 0 1px 6px #071710bc, 0 0 0 2px #16251da0;
+}
+.game-shell[data-live-scoreboard] .dial-round { color: #bde7c8; text-shadow: 0 0 10px #a1d4a853; }
+.game-shell[data-live-scoreboard] .dial-count, .game-shell[data-live-scoreboard] .dial-count b { color: #d4e6d7; }
+.game-shell[data-live-scoreboard] .dial-points { color: #efca87; }
+.game-shell[data-live-scoreboard] .dial-wind { background: #274638; border-color: #6b8973; color: #fff8e9; }
+.game-shell[data-live-scoreboard] .dial-east .dial-wind { background: #efca87; border-color: #f0d4a0; color: #24372b; }
+.game-shell[data-live-scoreboard] .moon-dora {
+  background: linear-gradient(145deg,#29493a,#10251e);
+  border-color: #b9a371;
+}
+.game-shell[data-live-scoreboard] .table:not([data-custom-back]) .tile-back {
+  background: linear-gradient(150deg,#779e7d,#3b654d);
+  border-color: #9ab596;
+  border-bottom-color: #42634b;
+}
+.game-shell[data-live-scoreboard] .own-rack {
+  background: linear-gradient(#1c382c,#10251e);
+  border-top-color: #466553;
+}
+.game-shell[data-live-scoreboard] :is(.hand-title h2,.hand-live) { color: #f1ddba; }
+.game-shell[data-live-scoreboard] :is(.hint,.turn-info) { color: #c1d8ca; border-color: #587062; }
+.game-shell[data-live-scoreboard] .hand-tile .tile:not(.dora-tile) { border-bottom-color: #87a18e; }

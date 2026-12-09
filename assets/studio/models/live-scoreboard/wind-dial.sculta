@@ -1,0 +1,12 @@
+# Physical wind dial shell. Winds, scores and the round display are live UI.
+housing = box(3.21, 2.93, 0.158)
+  | bevel(vertical, 0.44, segs=6) | align(z, min, 0.022) | smooth(32)
+  | mat("Jade ceramic housing", color=(0.021, 0.052, 0.038), roughness=0.38)
+
+bezel = box(3.16, 2.88, 0.044)
+  | bevel(vertical, 0.41, segs=6) | align(z, min, 0.179) | smooth(35)
+  | mat("Warm satin brass", color=(0.61, 0.418, 0.187), metallic=0.49, roughness=0.36)
+
+panel = box(3.03, 2.76, 0.046)
+  | bevel(vertical, 0.39, segs=6) | align(z, min, 0.221) | smooth(33)
+  | mat("Green enamel face", color=(0.032, 0.081, 0.053), roughness=0.40, metallic=0.16)

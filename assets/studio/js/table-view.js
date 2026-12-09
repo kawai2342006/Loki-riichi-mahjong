@@ -16,15 +16,17 @@ const MoonStudio = (() => {
   let unavailable = typeof ResizeObserver === "undefined";
   let lastFrame = "";
   let lastIndicators = null;
-  let artwork = {cloth:null,back:null};
+  let artwork = {cloth:null,back:null,models:null};
 
   function setArtwork(assets) {
     artwork = {
       cloth:assets["table-cloths"]?.[0] ?? null,
-      back:assets["tile-backs"]?.[0] ?? null
+      back:assets["tile-backs"]?.[0] ?? null,
+      models:assets.models ?? null
     };
+    table.closest(".game-shell").toggleAttribute("data-live-scoreboard",Boolean(artwork.models));
     const dialArt = assets["wind-dials"]?.[0];
-    for (const [kind,image] of Object.entries({...artwork,dial:dialArt})) {
+    for (const [kind,image] of Object.entries({cloth:artwork.cloth,back:artwork.back,dial:dialArt})) {
       table.toggleAttribute("data-custom-"+kind,Boolean(image));
       if (image) table.style.setProperty("--custom-"+kind,'url("'+image.src+'")');
       else table.style.removeProperty("--custom-"+kind);
