@@ -9,7 +9,7 @@ export const live2dCast = {
   2: {
     id: "tsukiyo",
     basePath: "./assets/studio/live2d/tsukiyo/",
-    version: "20261210-v4",
+    version: "20261210-v5",
     // World-space dimensions when seated at the parlor table
     tableHeight: 6.9,
     shoulderWorldY: 1.08,
@@ -32,7 +32,6 @@ const live2dBodyVertex = /* glsl */ `
   uniform float uHairSway;
   uniform float uHaloFloat;
   uniform float uBounce;
-  uniform float uCelebrate;
   uniform vec2 uSize;
   uniform vec2 uNeck;
   uniform float uHaloY;
@@ -54,22 +53,22 @@ const live2dBodyVertex = /* glsl */ `
     vec2 neckP = (uNeck - 0.5) * uSize;
     vec2 waistP = vec2(0.0, (0.34 - 0.5) * uSize.y);
 
-    // 1. Subtle 2.5D anatomical relief so low/high camera pitch has organic depth
+    // Subtle 2.5D anatomical relief
     float centerDist = abs(uv.x - 0.5);
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * 0.22;
 
-    // 2. Smooth chest breathing & joyous bounce
+    // Smooth chest breathing & subtle bounce
     float aboveWaist = smoothstep(0.24, 0.52, uv.y);
     float chestBand = exp(-pow((uv.y - 0.47) / 0.14, 2.0)) * (1.0 - smoothstep(0.18, 0.34, centerDist));
     p.y += uBreath * aboveWaist * 0.032 + uBounce * 0.085;
     p.x += p.x * (uBreath * chestBand * 0.016);
 
-    // 3. Gentle whole-body idle & celebratory sway around waist
+    // Gentle idle sway around waist
     float upperSway = smoothstep(0.14, 0.65, uv.y);
     p = rotateAround(p, waistP, uSway * upperSway);
 
-    // 4. Head tilt, cute nod & face 2.5D depth
+    // Head tilt & nod
     float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
     float headCore = headMask * (1.0 - smoothstep(0.19, 0.34, centerDist) * (1.0 - smoothstep(0.62, 0.78, uv.y)));
     vec2 pHead = rotateAround(p, neckP, uHeadTilt * headCore);
@@ -77,28 +76,26 @@ const live2dBodyVertex = /* glsl */ `
     pos.z += uHeadNod * headCore * 0.24 * smoothstep(uNeck.y, 0.85, uv.y);
     p = pHead;
 
-    // 5. Flowing long ice-blue hair & feather ear ornaments secondary physics sway
+    // Flowing long ice-blue hair & feather ear ornaments
     float outerHair = smoothstep(0.15, 0.28, centerDist)
                     * smoothstep(0.24, 0.42, uv.y)
                     * (1.0 - smoothstep(0.76, 0.86, uv.y));
     float hairTipWeight = outerHair * (1.0 - smoothstep(0.32, 0.74, uv.y) * 0.65);
-    float wavePhase = sin(uTime * (1.45 + uCelebrate * 2.2) - uv.y * 5.2 + sign(uv.x - 0.5) * 0.7);
-    p.x += (uHairSway * 0.095 + wavePhase * (0.022 + uCelebrate * 0.035)) * hairTipWeight;
-    p.y += cos(uTime * 1.35 + uv.x * 4.0) * (0.010 + uCelebrate * 0.018) * hairTipWeight;
+    float wavePhase = sin(uTime * 1.45 - uv.y * 5.2 + sign(uv.x - 0.5) * 0.7);
+    p.x += (uHairSway * 0.095 + wavePhase * 0.022) * hairTipWeight;
+    p.y += cos(uTime * 1.35 + uv.x * 4.0) * 0.010 * hairTipWeight;
 
-    // Feather wing ornaments excited flutter near ears
     float featherZone = smoothstep(0.16, 0.23, centerDist)
                       * (1.0 - smoothstep(0.28, 0.35, centerDist))
                       * smoothstep(0.64, 0.72, uv.y)
                       * (1.0 - smoothstep(0.84, 0.90, uv.y));
-    float featherFlutter = sin(uTime * (2.4 + uCelebrate * 5.0) + sign(uv.x - 0.5) * 0.5)
-                         * (0.012 + uBounce * 0.032 + uCelebrate * 0.038);
+    float featherFlutter = sin(uTime * 2.4 + sign(uv.x - 0.5) * 0.5) * (0.012 + uBounce * 0.032);
     p.y += featherFlutter * featherZone;
     p.x += sign(uv.x - 0.5) * featherFlutter * 0.65 * featherZone;
 
-    // 6. Golden crescent-and-blossom halo gentle levitation (lifts higher when celebrating!)
+    // Golden crescent-and-blossom halo float
     float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
-    p.y += (uHaloFloat * 0.045 + uCelebrate * 0.075) * haloZone;
+    p.y += uHaloFloat * 0.045 * haloZone;
     pos.z -= 0.06 * haloZone;
 
     pos.xy = p;
@@ -106,28 +103,147 @@ const live2dBodyVertex = /* glsl */ `
   }
 `;
 
-// Unified 3D-capable arm vertex shader used by BOTH independent arm layers (arm-r & arm-l).
-// Supports:
-//  - True 3D forward pitch around shoulder X-axis to reach straight out over the mahjong table!
-//  - Sideways/upward Z-roll for Wave & Joyful Double-Arm Win Celebration!
-//  - Zero skirt stretching on either side!
+// Dedicated vertex shader for the anime foreshortened forward-push Discard Pose (pose-discard.webp)
+// Gently lunges her foreshortened right arm & hand FORWARD over the standing tiles toward the river!
+const live2dDiscardVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uBreath;
+  uniform float uHeadTilt;
+  uniform float uHeadNod;
+  uniform float uHairSway;
+  uniform float uHaloFloat;
+  uniform float uPush;       // 0 -> 1 forward push extension toward table
+  uniform float uPushScale;  // Subtle perspective growth of hand as it extends forward
+  uniform vec2 uSize;
+  uniform vec2 uNeck;
+  uniform vec2 uHandTip;     // UV of curved fingertips on pose-discard.webp
+  uniform float uHaloY;
+
+  varying vec2 vUv;
+
+  vec2 rotateAround(vec2 p, vec2 pivot, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 d = p - pivot;
+    return pivot + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+  }
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    vec2 p = pos.xy;
+
+    vec2 neckP = (uNeck - 0.5) * uSize;
+    float centerDist = abs(uv.x - 0.5);
+
+    // Subtle 2.5D body relief
+    float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
+    pos.z += bodyRelief * 0.22;
+
+    // Right foreshortened arm + hand push zone (tight ellipse covering viewer-left extended arm/hand)
+    vec2 dHand = (uv - vec2(0.26, 0.36)) / vec2(0.145, 0.195);
+    float handMask = 1.0 - smoothstep(0.55, 1.15, length(dHand));
+    // Stronger forward extension right at the wrist/hand/fingers
+    vec2 dTip = (uv - uHandTip) / vec2(0.12, 0.13);
+    float tipMask = 1.0 - smoothstep(0.45, 1.15, length(dTip));
+
+    // Push her foreshortened hand smoothly UP-OVER the standing tiles & FORWARD toward the river!
+    float liftY = (0.068 * handMask + 0.025 * tipMask) * uSize.y;
+    float pushZ = (0.14 * handMask + 0.10 * tipMask) * uSize.y * uPush;
+    float inwardX = (0.045 * handMask + 0.025 * tipMask) * uSize.x * uPush;
+    // Slight foreshortening scale-up around hand center as arm thrusts toward the viewer/table
+    vec2 handCenterP = (uHandTip - 0.5) * uSize;
+    p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush), tipMask * 0.85);
+    p.x += inwardX;
+    p.y += liftY - 0.024 * uSize.y * uPush * tipMask;
+    pos.z += 0.18 * handMask + pushZ;
+
+    // Gentle head nod following her tile push
+    float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
+    float headCore = headMask * (1.0 - smoothstep(0.19, 0.34, centerDist) * (1.0 - smoothstep(0.62, 0.78, uv.y)));
+    vec2 pHead = rotateAround(p, neckP, uHeadTilt * headCore);
+    pHead.y -= uHeadNod * headCore * 0.11;
+    pos.z += uHeadNod * headCore * 0.20 * smoothstep(uNeck.y, 0.85, uv.y);
+    p = pHead;
+
+    // Flowing hair sway (masked out of hand zone)
+    float outerHair = smoothstep(0.16, 0.29, centerDist)
+                    * smoothstep(0.24, 0.42, uv.y)
+                    * (1.0 - smoothstep(0.76, 0.86, uv.y))
+                    * (1.0 - handMask * 0.9);
+    float wavePhase = sin(uTime * 1.55 - uv.y * 5.2 + sign(uv.x - 0.5) * 0.7);
+    p.x += (uHairSway * 0.08 + wavePhase * 0.02) * outerHair;
+
+    // Golden halo float
+    float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
+    p.y += uHaloFloat * 0.045 * haloZone;
+    pos.z -= 0.06 * haloZone;
+
+    pos.xy = p;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+// Dedicated vertex shader for the Full-Body Mid-Air Jumping Celebration Pose (pose-celebrate.webp)
+// Adds lively joyful arm/hair/skirt flutter, squash-and-stretch hop energy & floating halo sparkle!
+const live2dCelebrateVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uHopPhase;   // 0..1 mid-air hop height for dynamic squash/stretch & billow
+  uniform float uCheerWave;  // -1..1 rhythmic excited arm/hair flutter
+  uniform vec2 uSize;
+  uniform float uHaloY;
+
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    vec2 p = pos.xy;
+
+    float centerDist = abs(uv.x - 0.5);
+
+    // Subtle joyous elastic stretch at peak of jump & soft cushion at bottom of hop
+    float stretchY = 1.0 + (uHopPhase - 0.35) * 0.045;
+    float stretchX = 1.0 - (uHopPhase - 0.35) * 0.028;
+    p.x *= stretchX;
+    p.y *= stretchY;
+
+    // Excited fluttering of her outstretched \o/ arms & fingertips
+    float armZone = smoothstep(0.20, 0.36, centerDist) * smoothstep(0.56, 0.74, uv.y);
+    float armWave = sin(uTime * 12.0 + sign(uv.x - 0.5) * 0.6) * 0.032 + uCheerWave * 0.028;
+    p.y += armWave * uSize.y * armZone;
+
+    // Billowing ice-blue hair & ruffled skirt responding to mid-air jump motion
+    float hairSkirt = smoothstep(0.14, 0.30, centerDist) * smoothstep(0.24, 0.42, uv.y) * (1.0 - smoothstep(0.58, 0.72, uv.y));
+    float billow = sin(uTime * 8.5 - uv.y * 6.0 + sign(uv.x - 0.5)) * 0.022;
+    p.x += (billow + sign(uv.x - 0.5) * uHopPhase * 0.018) * uSize.x * hairSkirt;
+    p.y -= uHopPhase * 0.020 * uSize.y * hairSkirt;
+
+    // Golden halo lifts joyfully with extra sparkle bounce
+    float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.05, uv.y);
+    p.y += (0.018 + uHopPhase * 0.026) * uSize.y * haloZone;
+
+    pos.xy = p;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+// Unified arm vertex shader for seated Wave & Meld Call gestures (arm-r.webp & arm-l.webp)
 const live2dArmVertex = /* glsl */ `
-  uniform float uSide;        // -1.0 = Right Arm (viewer-left), +1.0 = Left Arm (viewer-right)
+  uniform float uSide;
   uniform float uBreath;
   uniform float uSway;
   uniform float uBounce;
-  uniform float uShoulderRoll;  // Z-plane outward-upward swing (positive = outward/upward away from body)
-  uniform float uElbowRoll;     // Z-plane elbow bend (positive = upward/outward)
-  uniform float uWristRoll;     // Z-plane wrist flutter
-  uniform float uForwardPitch;  // TRUE 3D X-axis pitch forward toward +Z (mahjong table!)
-  uniform float uInwardShift;   // Normalized X pull inward toward center of table (positive = inward)
-  uniform float uUpwardShift;   // Normalized Y lift (positive = up)
-  uniform float uForwardPush;   // Extra Z reach toward table (in units of height)
+  uniform float uShoulderRoll;
+  uniform float uElbowRoll;
+  uniform float uWristRoll;
+  uniform float uForwardPitch;
+  uniform float uForwardPush;
   uniform vec2 uSize;
-  uniform vec4 uArmRect;      // (u0, v0, u1, v1) in full character UV
-  uniform vec2 uShoulder;     // full UV
-  uniform vec2 uElbow;        // full UV
-  uniform vec2 uWrist;        // full UV
+  uniform vec4 uArmRect;
+  uniform vec2 uShoulder;
+  uniform vec2 uElbow;
+  uniform vec2 uWrist;
 
   varying vec2 vUv;
   varying float vCharV;
@@ -150,12 +266,10 @@ const live2dArmVertex = /* glsl */ `
     vec2 elP = (uElbow - 0.5) * uSize;
     vec2 wrP = (uWrist - 0.5) * uSize;
 
-    // Smooth joint weights along the arm from shoulder -> elbow -> wrist
     float belowShoulder = 1.0 - smoothstep(uShoulder.y - 0.03, uShoulder.y + 0.025, charUv.y);
     float forearmW = 1.0 - smoothstep(uElbow.y - 0.055, uElbow.y + 0.055, charUv.y);
     float handW = 1.0 - smoothstep(uWrist.y - 0.035, uWrist.y + 0.035, charUv.y);
 
-    // 1. Z-plane shoulder / elbow / wrist rotation (uSide mirrors cleanly for Left vs Right!)
     float shAngle = uSide * uShoulderRoll;
     p = rotateAround(p, shP, shAngle * belowShoulder);
 
@@ -166,21 +280,12 @@ const live2dArmVertex = /* glsl */ `
     vec2 wrMoved = rotateAround(rotateAround(wrP, shP, shAngle), elMoved, elAngle);
     p = rotateAround(p, wrMoved, uSide * uWristRoll * handW);
 
-    // 2. TRUE 3D forward pitch around shoulder X-axis toward +Z (reaching out over the mahjong table!)
     float zBase = 0.14;
     float pitch = uForwardPitch * belowShoulder;
     float dySh = p.y - shP.y;
-    float cp = cos(pitch);
-    float sp = sin(pitch);
-    p.y = shP.y + dySh * cp;
-    float zOut = zBase - dySh * sp + uForwardPush * uSize.y * (0.20 + 0.80 * forearmW);
+    p.y = shP.y + dySh * cos(pitch);
+    float zOut = zBase - dySh * sin(pitch) + uForwardPush * uSize.y * (0.20 + 0.80 * forearmW);
 
-    // Apply inward aim & upward clearance arc AFTER 3D pitch so the forearm & hand
-    // arc cleanly OVER TOP of the standing tiles without ever getting pitched down into them!
-    p.x += (-uSide * uInwardShift) * uSize.x * (0.25 * belowShoulder + 0.75 * forearmW);
-    p.y += uUpwardShift * uSize.y * (0.30 * belowShoulder + 0.70 * forearmW);
-
-    // 3. Match body breathing, bounce & idle sway so shoulder seam stays 100% locked
     float aboveWaist = smoothstep(0.24, 0.52, uShoulder.y);
     p.y += uBreath * aboveWaist * 0.032 + uBounce * 0.085;
     float upperSway = smoothstep(0.14, 0.65, uShoulder.y);
@@ -194,15 +299,35 @@ const live2dArmFragment = /* glsl */ `
   uniform sampler2D uArmMap;
   uniform vec3 uTint;
   uniform float uBottomFade;
+  uniform float uOpacity;
 
   varying vec2 vUv;
   varying float vCharV;
 
   void main() {
+    if (uOpacity < 0.005) discard;
     vec4 col = texture2D(uArmMap, vUv);
     if (col.a < 0.015) discard;
     float fade = mix(1.0, smoothstep(0.0, 0.14, vCharV), uBottomFade);
-    float outAlpha = col.a * fade;
+    float outAlpha = col.a * fade * uOpacity;
+    if (outAlpha < 0.01) discard;
+    gl_FragColor = vec4(col.rgb * uTint, outAlpha);
+    #include <colorspace_fragment>
+  }
+`;
+
+const live2dSimpleFragment = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uTint;
+  uniform float uOpacity;
+
+  varying vec2 vUv;
+
+  void main() {
+    if (uOpacity < 0.005) discard;
+    vec4 col = texture2D(uMap, vUv);
+    if (col.a < 0.015) discard;
+    float outAlpha = col.a * uOpacity;
     if (outAlpha < 0.01) discard;
     gl_FragColor = vec4(col.rgb * uTint, outAlpha);
     #include <colorspace_fragment>
@@ -214,22 +339,23 @@ const live2dFragment = /* glsl */ `
   uniform sampler2D uBlinkMap;
   uniform sampler2D uCallMap;
   uniform sampler2D uHappyMap;
-  uniform vec4 uFaceRect; // (u0, v0, u1, v1)
+  uniform vec4 uFaceRect;
   uniform float uBlink;
   uniform float uCall;
   uniform float uHappy;
   uniform vec3 uTint;
   uniform float uBottomFade;
+  uniform float uOpacity;
 
   varying vec2 vUv;
 
   void main() {
+    if (uOpacity < 0.005) discard;
     vec4 baseColor = texture2D(uBaseMap, vUv);
     if (baseColor.a < 0.015) discard;
 
     vec3 rgb = baseColor.rgb;
 
-    // Composite pixel-aligned expression patches smoothly inside the face oval
     if (vUv.x >= uFaceRect.x && vUv.x <= uFaceRect.z && vUv.y >= uFaceRect.y && vUv.y <= uFaceRect.w) {
       vec2 fUv = (vUv - uFaceRect.xy) / (uFaceRect.zw - uFaceRect.xy);
 
@@ -250,7 +376,7 @@ const live2dFragment = /* glsl */ `
     rgb *= uTint;
 
     float fade = mix(1.0, smoothstep(0.0, 0.14, vUv.y), uBottomFade);
-    float outAlpha = baseColor.a * fade;
+    float outAlpha = baseColor.a * fade * uOpacity;
     if (outAlpha < 0.01) discard;
 
     gl_FragColor = vec4(rgb, outAlpha);
@@ -295,8 +421,6 @@ function makeArmLayer(name, side, armMap, armMeta, width, height, tintColor, bot
       uElbowRoll: { value: 0 },
       uWristRoll: { value: 0 },
       uForwardPitch: { value: 0 },
-      uInwardShift: { value: 0 },
-      uUpwardShift: { value: 0 },
       uForwardPush: { value: 0 },
       uSize: { value: new Vector2(width, height) },
       uArmRect: { value: new Vector4(armMeta.rect.u0, armMeta.rect.v0, armMeta.rect.u1, armMeta.rect.v1) },
@@ -304,7 +428,8 @@ function makeArmLayer(name, side, armMap, armMeta, width, height, tintColor, bot
       uElbow: { value: new Vector2(...armMeta.elbow) },
       uWrist: { value: new Vector2(...armMeta.wrist) },
       uTint: { value: tintColor },
-      uBottomFade: { value: bottomFade }
+      uBottomFade: { value: bottomFade },
+      uOpacity: { value: 1.0 }
     }
   });
   const mesh = new Mesh(geometry, material);
@@ -325,13 +450,15 @@ export async function createLive2DPuppet(seat, options = {}) {
   const meta = await metaRes.json();
 
   const loader = new TextureLoader();
-  const [baseMap, blinkMap, callMap, happyMap, armRMap, armLMap] = await Promise.all([
+  const [baseMap, blinkMap, callMap, happyMap, armRMap, armLMap, discardMap, celebrateMap] = await Promise.all([
     loadTexture(loader, cfg.basePath + "base.webp" + query),
     loadTexture(loader, cfg.basePath + "face-blink.webp" + query),
     loadTexture(loader, cfg.basePath + "face-call.webp" + query),
     loadTexture(loader, cfg.basePath + "face-happy.webp" + query),
     loadTexture(loader, cfg.basePath + "arm-r.webp" + query),
-    loadTexture(loader, cfg.basePath + "arm-l.webp" + query)
+    loadTexture(loader, cfg.basePath + "arm-l.webp" + query),
+    loadTexture(loader, cfg.basePath + "pose-discard.webp" + query),
+    loadTexture(loader, cfg.basePath + "pose-celebrate.webp" + query)
   ]);
 
   const height = options.height ?? cfg.tableHeight;
@@ -339,7 +466,9 @@ export async function createLive2DPuppet(seat, options = {}) {
   const tintColor = new Color(options.tint ?? 0xffffff);
   const bottomFade = options.bottomFade ?? 0;
   const isPreview = Boolean(options.preview);
+  const faceRectVec = new Vector4(meta.faceRect.u0, meta.faceRect.v0, meta.faceRect.u1, meta.faceRect.v1);
 
+  // 1. Seated Idle / Wave / Call Body Layer
   const bodyGeometry = new PlaneGeometry(width, height, 64, 84);
   const bodyMaterial = new ShaderMaterial({
     name: "Live2D · " + cfg.id,
@@ -354,7 +483,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       uBlinkMap: { value: blinkMap },
       uCallMap: { value: callMap },
       uHappyMap: { value: happyMap },
-      uFaceRect: { value: new Vector4(meta.faceRect.u0, meta.faceRect.v0, meta.faceRect.u1, meta.faceRect.v1) },
+      uFaceRect: { value: faceRectVec },
       uTime: { value: 0 },
       uBreath: { value: 0 },
       uSway: { value: 0 },
@@ -363,7 +492,6 @@ export async function createLive2DPuppet(seat, options = {}) {
       uHairSway: { value: 0 },
       uHaloFloat: { value: 0 },
       uBounce: { value: 0 },
-      uCelebrate: { value: 0 },
       uBlink: { value: 0 },
       uCall: { value: 0 },
       uHappy: { value: 0 },
@@ -371,10 +499,10 @@ export async function createLive2DPuppet(seat, options = {}) {
       uNeck: { value: new Vector2(...meta.pivots.neck) },
       uHaloY: { value: meta.pivots.haloY },
       uTint: { value: tintColor },
-      uBottomFade: { value: bottomFade }
+      uBottomFade: { value: bottomFade },
+      uOpacity: { value: 1.0 }
     }
   });
-
   const bodyMesh = new Mesh(bodyGeometry, bodyMaterial);
   bodyMesh.name = "Live2D_" + cfg.id;
   bodyMesh.position.y = height * 0.5;
@@ -383,10 +511,85 @@ export async function createLive2DPuppet(seat, options = {}) {
   const armR = makeArmLayer("Live2D_ArmR_" + cfg.id, -1.0, armRMap, meta.armR, width, height, tintColor, bottomFade, 2);
   const armL = makeArmLayer("Live2D_ArmL_" + cfg.id, +1.0, armLMap, meta.armL, width, height, tintColor, bottomFade, 2);
 
-  // Inner rig group handles whole-character standing-up lift & forward lean without disturbing seat placement!
+  // 2. Dedicated Forward-Push Discard Pose Mesh (pose-discard.webp)
+  const handTip = meta.discardPose?.handTip ?? [0.252, 0.284];
+  const discardGeometry = new PlaneGeometry(width, height, 64, 84);
+  const discardMaterial = new ShaderMaterial({
+    name: "Live2D Discard · " + cfg.id,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    vertexShader: live2dDiscardVertex,
+    fragmentShader: live2dFragment,
+    uniforms: {
+      uBaseMap: { value: discardMap },
+      uBlinkMap: { value: blinkMap },
+      uCallMap: { value: callMap },
+      uHappyMap: { value: happyMap },
+      uFaceRect: { value: faceRectVec },
+      uTime: { value: 0 },
+      uBreath: { value: 0 },
+      uHeadTilt: { value: 0 },
+      uHeadNod: { value: 0 },
+      uHairSway: { value: 0 },
+      uHaloFloat: { value: 0 },
+      uPush: { value: 0 },
+      uPushScale: { value: isPreview ? 0.14 : 0.10 },
+      uBlink: { value: 0 },
+      uCall: { value: 0 },
+      uHappy: { value: 0 },
+      uSize: { value: new Vector2(width, height) },
+      uNeck: { value: new Vector2(...meta.pivots.neck) },
+      uHandTip: { value: new Vector2(...handTip) },
+      uHaloY: { value: meta.pivots.haloY },
+      uTint: { value: tintColor },
+      uBottomFade: { value: bottomFade },
+      uOpacity: { value: 0.0 }
+    }
+  });
+  const discardMesh = new Mesh(discardGeometry, discardMaterial);
+  discardMesh.name = "Live2D_Discard_" + cfg.id;
+  discardMesh.position.y = height * 0.5;
+  discardMesh.renderOrder = 2;
+  discardMesh.visible = false;
+
+  // 3. Dedicated Full-Body Mid-Air Jumping Celebration Mesh (pose-celebrate.webp)
+  // Sized so her ENTIRE airborne jumping body (from \o/ fingertips to tucked violet shoes)
+  // fits cleanly inside the camera viewport on BOTH default 32° parlor table & preview modal!
+  const celebHeight = isPreview ? height * 1.04 : height * 0.78;
+  const celebWidth = celebHeight * (meta.celebratePose?.aspect ?? meta.aspect);
+  const celebrateGeometry = new PlaneGeometry(celebWidth, celebHeight, 48, 64);
+  const celebrateMaterial = new ShaderMaterial({
+    name: "Live2D Celebrate · " + cfg.id,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    vertexShader: live2dCelebrateVertex,
+    fragmentShader: live2dSimpleFragment,
+    uniforms: {
+      uMap: { value: celebrateMap },
+      uTime: { value: 0 },
+      uHopPhase: { value: 0 },
+      uCheerWave: { value: 0 },
+      uSize: { value: new Vector2(celebWidth, celebHeight) },
+      uHaloY: { value: meta.celebratePose?.haloY ?? 0.81 },
+      uTint: { value: tintColor },
+      uOpacity: { value: 0.0 }
+    }
+  });
+  const celebrateMesh = new Mesh(celebrateGeometry, celebrateMaterial);
+  celebrateMesh.name = "Live2D_Celebrate_" + cfg.id;
+  // On the table, center vertically around her seated/jumping window so tucked shoes clear the revealed tiles!
+  celebrateMesh.position.y = isPreview ? celebHeight * 0.5 + 0.08 : height * 0.52;
+  celebrateMesh.renderOrder = 3;
+  celebrateMesh.visible = false;
+
+  // Inner rig group handles whole-character posture (slight stand-up lean on discard, high mid-air leaps on win!)
   const rig = new Group();
   rig.name = "Live2DRig_" + cfg.id;
-  rig.add(bodyMesh, armR.mesh, armL.mesh);
+  rig.add(bodyMesh, armR.mesh, armL.mesh, discardMesh, celebrateMesh);
 
   const group = new Group();
   group.name = "Live2DRoot_" + cfg.id;
@@ -398,19 +601,18 @@ export async function createLive2DPuppet(seat, options = {}) {
     blinkDuration: 0.27,
     waveTimer: -1,
     waveDuration: 2.5,
-    // Discard choreography (high over-the-wall arc so hand NEVER clips through standing tiles!):
-    //   0.00..0.22s = Lift hand HIGH ABOVE the standing tile wall (y > 1.25) while still behind tiles
-    //   0.22..0.46s = Glide arm FORWARD OVER TOP of the standing tiles out over the river!
-    //   0.44..0.60s = Gentle wrist push/snap releasing tile onto the river while staying clear above tiles
-    //   0.60..0.94s = Lift cleanly back OVER the standing tiles and settle into seat
+    // Discard choreography (企起小小身 -> 右手向前推出牌 -> 坐返低):
+    //   0.00..0.18s: Rise slightly up out of seat & blend into foreshortened forward-push pose
+    //   0.18..0.44s: Lunge forward pushing the 3D mahjong tile cleanly over the standing tiles toward river
+    //   0.44..0.64s: Tile glides onto river as arm finishes follow-through
+    //   0.64..0.92s: Smoothly return back down into chair
     discardTimer: -1,
-    discardDuration: 0.94,
+    discardDuration: 0.92,
     discardReach: false,
-    // Standing-up happy win celebration (triggers AFTER hand flips open on reveal!)
+    // Full-body mid-air jump celebration (triggers AFTER hand flips open!)
     celebrateTimer: -1,
     celebrateDelay: 0,
-    celebrateDuration: 2.4,
-    celebrateWeight: 0,
+    celebrateDuration: 2.35,
     onWaveDone: null,
     onBlinkDone: null,
     onDiscardDone: null,
@@ -434,17 +636,20 @@ export async function createLive2DPuppet(seat, options = {}) {
 
   function triggerWave(onDone) {
     state.celebrateTimer = -1;
+    state.discardTimer = -1;
     state.waveTimer = 0;
     state.onWaveDone = onDone ?? null;
   }
 
   function triggerDiscard(isReach = false, onDone = null) {
+    state.celebrateTimer = -1;
+    state.waveTimer = -1;
     state.discardTimer = 0;
     state.discardReach = Boolean(isReach);
     state.onDiscardDone = onDone ?? null;
   }
 
-  function triggerCelebrate(durationSec = 2.6, onDone = null, delaySec = 0) {
+  function triggerCelebrate(durationSec = 2.45, onDone = null, delaySec = 0) {
     state.waveTimer = -1;
     state.discardTimer = -1;
     state.celebrateTimer = 0;
@@ -459,13 +664,12 @@ export async function createLive2DPuppet(seat, options = {}) {
       return;
     }
     if (kind === "tsumo" || kind === "ron") {
-      // Wait for the winning hand to flip open (reveal) before standing up!
-      // While the 自摸 / 榮和 banner & 2D cut-in play, show an excited seated smile.
+      // Stay seated smiling eagerly until her winning hand flips open (reveal)!
       state.cue = { kind, elapsed: 0, duration: kind === "tsumo" ? 2.1 : 0.95 };
       return;
     }
     if (kind === "reveal") {
-      // Trigger joyful stand-up celebration RIGHT AFTER her 14 tiles flip open (~360ms flip)!
+      // Jump into full-body \o/ celebration RIGHT AFTER her 14 winning tiles finish flipping open!
       state.cue = null;
       triggerCelebrate(2.35, null, 0.36);
       return;
@@ -484,6 +688,8 @@ export async function createLive2DPuppet(seat, options = {}) {
   function update(dt, reducedMotion = false) {
     const step = Math.min(Math.max(dt, 0), 0.05);
     const u = bodyMaterial.uniforms;
+    const ud = discardMaterial.uniforms;
+    const uc = celebrateMaterial.uniforms;
     const ur = armR.material.uniforms;
     const ul = armL.material.uniforms;
 
@@ -534,12 +740,10 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
-    // 3. Over-The-Wall Forward Table-Reach Discard Choreography (0.94s)
-    //   Lift comes UP FIRST (0..0.18s) and stays HIGH until AFTER forward reach pulls back (0.68..0.94s),
-    //   so her arm & tile ALWAYS pass cleanly OVER TOP of the standing tiles (never through them)!
-    let discardLift = 0;
-    let discardForward = 0;
-    let discardSnap = 0;
+    // 3. Slight Stand-Up + Foreshortened Forward-Push Discard Choreography (0.92s)
+    let discardStand = 0;    // 0..1 slight rise out of chair (企起小小身)
+    let discardAlpha = 0;    // 0..1 crossfade into pose-discard.webp
+    let discardPush = 0;     // 0..1 forward push lunge toward table/river
     let discardNod = 0;
     let discardTilt = 0;
     let discardCall = 0;
@@ -552,37 +756,36 @@ export async function createLive2DPuppet(seat, options = {}) {
         state.onDiscardDone = null;
         cb?.();
       } else {
-        // High clearance envelope: rises fast BEFORE moving forward, stays high until AFTER pulling back!
-        discardLift = MathUtils.smoothstep(d, 0.0, 0.16) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.94));
-        // Forward reach over top of the standing tiles: starts AFTER lift is high (0.18s), pulls back BEFORE lift drops (0.70s)!
-        discardForward = MathUtils.smoothstep(d, 0.18, 0.42) * (1.0 - MathUtils.smoothstep(d, 0.54, 0.76));
-        // Gentle forward push/flick right above the river (0.42..0.58s)
-        if (d >= 0.40 && d <= 0.60) {
-          discardSnap = Math.sin(((d - 0.40) / 0.20) * Math.PI);
-        }
-        discardNod = discardLift * 0.18 + discardForward * 0.28 + discardSnap * 0.26;
-        discardTilt = discardLift * 0.04 - discardForward * 0.025;
+        // Rise up slightly FIRST (0..0.18s), hold up while pushing tile, sit smoothly back down (0.64..0.92s)
+        discardStand = MathUtils.smoothstep(d, 0.0, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.64, 0.92));
+        // Crisp crossfade into dedicated forward-push pose sprite
+        discardAlpha = MathUtils.smoothstep(d, 0.04, 0.14) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.84));
+        // Smooth forward push lunge toward the mahjong table (0.14..0.42s peak, hold briefly, retract 0.54..0.78s)
+        discardPush = MathUtils.smoothstep(d, 0.14, 0.42) * (1.0 - MathUtils.smoothstep(d, 0.52, 0.78));
+        discardNod = discardStand * 0.15 + discardPush * 0.34;
+        discardTilt = discardStand * 0.03 - discardPush * 0.025;
         if (state.discardReach) {
           discardCall = MathUtils.smoothstep(d, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.58, 0.85));
         }
       }
     }
 
-    // 4. Stand-Up Joyful Win Celebration (triggers AFTER hand flips open!)
-    let celebTarget = 0;
-    let celebCheerWave = 0;
-    let celebHop = 0;
-    let celebSway = 0;
-    let celebTilt = 0;
+    // 4. Full-Body Mid-Air \o/ Jumping Celebration (triggers AFTER hand flips open!)
     let preRevealSmile = 0;
+    let crouchDip = 0;
+    let celebAlpha = 0;
+    let jumpArcY = 0;
+    let hopPhase = 0;
+    let jumpTilt = 0;
+    let cheerWave = 0;
     if (state.celebrateTimer >= 0) {
       state.celebrateTimer += step;
-      const elapsedSinceTrigger = state.celebrateTimer;
-      if (elapsedSinceTrigger < state.celebrateDelay) {
-        // While winning tiles are actively flipping open, smile brightly in seat before jumping up!
-        preRevealSmile = MathUtils.smoothstep(elapsedSinceTrigger, 0.0, Math.max(0.12, state.celebrateDelay * 0.7));
+      const elapsedSince = state.celebrateTimer;
+      if (elapsedSince < state.celebrateDelay) {
+        // Seated bright smile while 14 tiles flip open
+        preRevealSmile = MathUtils.smoothstep(elapsedSince, 0.0, Math.max(0.10, state.celebrateDelay * 0.65));
       } else {
-        const c = elapsedSinceTrigger - state.celebrateDelay;
+        const c = elapsedSince - state.celebrateDelay;
         const dur = state.celebrateDuration;
         if (c >= dur) {
           state.celebrateTimer = -1;
@@ -590,29 +793,45 @@ export async function createLive2DPuppet(seat, options = {}) {
           const cb = state.onCelebrateDone;
           state.onCelebrateDone = null;
           cb?.();
+        } else if (c < 0.11) {
+          // Cute quick anticipation crouch before springing into the air!
+          const p = c / 0.11;
+          preRevealSmile = 1.0;
+          crouchDip = Math.sin(p * Math.PI) * 1.0;
         } else {
-          // Energetic stand-up rise (0..0.30s with spring overshoot), hold upright, smooth sit down (last 0.46s)
-          const rise = MathUtils.smoothstep(c, 0.0, 0.28);
-          const overshoot = c < 0.46 ? Math.sin(Math.min(1, c / 0.46) * Math.PI) * 0.14 : 0;
-          const sit = 1.0 - MathUtils.smoothstep(c, Math.max(0.5, dur - 0.46), dur);
-          celebTarget = Math.min(1.14, (rise + overshoot) * sit);
-          const active = MathUtils.smoothstep(c, 0.12, 0.30) * sit;
-          celebHop = active * Math.abs(Math.sin(c * 6.8));
-          celebCheerWave = active * Math.sin(c * 7.6);
-          celebSway = active * Math.sin(c * 3.8) * 0.045;
-          celebTilt = active * Math.sin(c * 3.8 + 0.4) * 0.095;
+          // Airborne full-body \o/ joy jump! (3 lively rhythmic hops!)
+          const airDur = Math.max(0.6, dur - 0.11);
+          const ac = c - 0.11;
+          const airP = ac / airDur;
+          const fadeIn = MathUtils.smoothstep(ac, 0.0, 0.08);
+          const fadeOut = 1.0 - MathUtils.smoothstep(airP, 0.86, 1.0);
+          celebAlpha = fadeIn * fadeOut;
+
+          // 3 energetic bouncy parabolic hops while airborne!
+          const hopCount = 3.0;
+          const hopT = (airP * hopCount) % 1.0;
+          // Parabolic jump arc 4*t*(1-t) stays crisp & airborne!
+          hopPhase = 4.0 * hopT * (1.0 - hopT);
+          // Stay visibly elevated above the table across all 3 bounces, descending cleanly at the very end
+          const baseAir = MathUtils.smoothstep(ac, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(airP, 0.82, 1.0));
+          jumpArcY = baseAir * (0.52 + 0.48 * hopPhase);
+          // Playful alternating left/right joy tilt on each jump!
+          const hopIndex = Math.floor(airP * hopCount);
+          const tiltDir = hopIndex % 2 === 0 ? 1.0 : -1.0;
+          jumpTilt = tiltDir * hopPhase * 0.085 * fadeOut;
+          cheerWave = Math.sin(ac * 11.0) * celebAlpha;
         }
       }
     }
 
     // 5. Other Gameplay Call Cues (吃 / 碰 / 槓 / 摸牌 / pre-reveal 自摸・榮和 smile)
     let targetCall = discardCall;
-    let targetHappy = Math.max(waveHappy, Math.min(1, celebTarget), preRevealSmile);
+    let targetHappy = Math.max(waveHappy, preRevealSmile, celebAlpha);
     let targetReach = 0;
     let targetOther = 0;
     let targetNod = discardNod;
-    let targetBounce = Math.max(waveBounce, celebHop * 0.85);
-    let cueTilt = discardTilt + celebTilt;
+    let targetBounce = waveBounce;
+    let cueTilt = discardTilt;
 
     if (state.cue) {
       state.cue.elapsed += step;
@@ -625,7 +844,6 @@ export async function createLive2DPuppet(seat, options = {}) {
           : 1.0 - MathUtils.smoothstep(p, 0.72, 1.0);
         const k = state.cue.kind;
         if (k === "tsumo" || k === "ron") {
-          // Pre-reveal beat: stay seated with a bright eager happy smile!
           targetHappy = Math.max(targetHappy, env);
           targetBounce = Math.max(targetBounce, env * 0.25);
           cueTilt += env * 0.045;
@@ -637,26 +855,23 @@ export async function createLive2DPuppet(seat, options = {}) {
           targetBounce = Math.max(targetBounce, env * 0.35);
           cueTilt -= env * 0.04;
         } else {
-          // draw
           targetReach = env * 0.55;
           targetNod = Math.max(targetNod, env * 0.30);
         }
       }
     }
 
-    const ease = 1.0 - Math.exp(-step * 14.0);
+    const ease = 1.0 - Math.exp(-step * 15.0);
     state.callWeight = MathUtils.lerp(state.callWeight, targetCall, ease);
     state.happyWeight = MathUtils.lerp(state.happyWeight, targetHappy, ease);
     state.reachWeight = MathUtils.lerp(state.reachWeight, targetReach, ease);
     state.otherWeight = MathUtils.lerp(state.otherWeight, targetOther, ease);
     state.nodWeight = MathUtils.lerp(state.nodWeight, targetNod, ease);
     state.bounceWeight = MathUtils.lerp(state.bounceWeight, targetBounce, ease);
-    state.celebrateWeight = MathUtils.lerp(state.celebrateWeight, celebTarget, 1.0 - Math.exp(-step * 11.0));
 
-    const celeb = Math.max(0, state.celebrateWeight);
     const headTilt = idleHeadTilt + waveTilt + cueTilt;
 
-    // Spring-damper hair physics driven by head tilt velocity & happy jumps
+    // Spring-damper hair physics
     const headDelta = (headTilt - state.lastHeadTilt) / Math.max(step, 0.001);
     state.lastHeadTilt = headTilt;
     const springForce = -18.0 * state.hairPos - 4.8 * state.hairVel - headDelta * 0.45;
@@ -665,163 +880,108 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     const effectiveBlink = blinkVal * (1.0 - state.happyWeight);
 
-    // Whole-character rig posture:
-    //  - Discard: rise up slightly (+0.48 on table) & lean gently forward so shoulder clears the tile wall!
-    //  - Celebrate: STAND UP enthusiastically out of her chair with happy rhythmic hops!
-    const standLift = celeb * (isPreview ? height * 0.085 : height * 0.215) + celebHop * (isPreview ? 0.09 : 0.22);
-    const overWallLift = discardLift * (isPreview ? 0.06 : 0.48);
-    rig.position.y = standLift + overWallLift;
-    rig.position.z = discardForward * (isPreview ? 0.24 : 0.46) + celeb * (isPreview ? 0.14 : 0.36);
-    rig.rotation.x = discardForward * (isPreview ? 0.06 : 0.10) - celeb * 0.04;
-    rig.rotation.z = celebSway;
+    // Layer crossfade opacities (strictly sum to 1 across Seated / Discard / Celebrate!)
+    const seatedOpacity = Math.max(0, (1.0 - discardAlpha) * (1.0 - celebAlpha));
+    const discardOpacity = discardAlpha * (1.0 - celebAlpha);
+    const celebOpacity = celebAlpha;
 
-    // Update Body Uniforms
+    bodyMesh.visible = seatedOpacity > 0.005;
+    armR.mesh.visible = seatedOpacity > 0.005;
+    armL.mesh.visible = seatedOpacity > 0.005;
+    discardMesh.visible = discardOpacity > 0.005;
+    celebrateMesh.visible = celebOpacity > 0.005;
+
+    // Whole-character rig motion:
+    //  - Discard: rise slightly up out of seat (+1.18 table / +0.16 preview) & lean gently forward toward table!
+    //  - Celebrate: quick anticipation crouch -> high mid-air \o/ joy leaps cleanly inside camera frame!
+    const discardLiftY = discardStand * (isPreview ? 0.16 : 1.18);
+    const discardLeanZ = discardPush * (isPreview ? 0.34 : 0.78);
+    const discardLeanX = discardPush * (isPreview ? 0.06 : 0.10);
+
+    const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
+    const jumpLiftY = jumpArcY * (isPreview ? 0.44 : 1.38);
+    const jumpForwardZ = celebAlpha * (isPreview ? 0.18 : 0.65);
+
+    rig.position.y = discardLiftY + crouchY + jumpLiftY;
+    rig.position.z = discardLeanZ + jumpForwardZ;
+    rig.rotation.x = discardLeanX;
+    rig.rotation.z = jumpTilt;
+
+    // Update Seated Body Uniforms
     u.uTime.value = t;
     u.uBreath.value = breath;
-    u.uSway.value = idleSway + celebSway * 0.6;
+    u.uSway.value = idleSway;
     u.uHeadTilt.value = headTilt;
-    u.uHeadNod.value = state.nodWeight - celeb * 0.18;
-    u.uHairSway.value = state.hairPos + (idleSway + celebSway) * 3.0;
-    u.uHaloFloat.value = haloFloat + celebHop * 0.6;
+    u.uHeadNod.value = state.nodWeight;
+    u.uHairSway.value = state.hairPos + idleSway * 3.0;
+    u.uHaloFloat.value = haloFloat;
     u.uBounce.value = state.bounceWeight;
-    u.uCelebrate.value = Math.min(1, celeb);
     u.uBlink.value = effectiveBlink;
     u.uCall.value = state.callWeight * (1.0 - state.happyWeight);
     u.uHappy.value = state.happyWeight;
+    u.uOpacity.value = seatedOpacity;
 
-    // Compute Right Arm (viewer-left) kinematics:
-    //  - Discard: FIRST lifts high ABOVE standing tile top (y > 1.25), THEN extends forward
-    //    OVER TOP of the standing tiles to push the tile out over the river, NEVER clipping through!
-    //  - Wave: classic cheerful sideways wave
-    //  - Celebrate: high joyful victory raise + rhythmic cheer!
-    const rShoulderRoll =
-      waveArm * 0.72
-      + state.reachWeight * 0.22
-      + discardLift * (0.98 - discardForward * 0.48)
-      + celeb * 1.12 + celebCheerWave * 0.16;
-    const rElbowRoll =
-      waveArm * 0.42
-      + state.reachWeight * 0.18
-      + discardLift * (0.56 - discardForward * 0.36) - discardSnap * 0.24
-      + celeb * 0.56 + celebCheerWave * 0.24;
-    const rWristRoll =
-      waveWrist * 0.24
-      - discardSnap * 0.34
-      + celebCheerWave * 0.28;
-    const rForwardPitch =
-      state.reachWeight * 0.48
-      + discardLift * 0.28
-      + discardForward * 1.18
-      + discardSnap * 0.12
-      + celeb * 0.16;
-    const rInwardShift =
-      discardLift * 0.04 + discardForward * 0.13 + discardSnap * 0.04;
-    // Strong post-pitch upward clearance arc so forearm & hand glide clearly OVER y=0.88 standing tiles!
-    const rUpwardShift =
-      discardLift * 0.115 + discardForward * 0.055 - discardSnap * 0.025 + celeb * 0.04;
-    const rForwardPush =
-      state.reachWeight * 0.05 + discardForward * 0.09 + discardSnap * 0.04 + waveArm * 0.02;
-
+    // Update Seated Arm Layers (Wave & Call gestures)
     ur.uBreath.value = breath;
-    ur.uSway.value = idleSway + celebSway * 0.6;
+    ur.uSway.value = idleSway;
     ur.uBounce.value = state.bounceWeight;
-    ur.uShoulderRoll.value = rShoulderRoll;
-    ur.uElbowRoll.value = rElbowRoll;
-    ur.uWristRoll.value = rWristRoll;
-    ur.uForwardPitch.value = rForwardPitch;
-    ur.uInwardShift.value = rInwardShift;
-    ur.uUpwardShift.value = rUpwardShift;
-    ur.uForwardPush.value = rForwardPush;
-
-    // Compute Left Arm (viewer-right) kinematics:
-    //  - Celebrate: symmetric high victory raise + joyful cheer!
-    //  - Calls (吃/碰/槓): clean forward reach toward table!
-    const lShoulderRoll =
-      state.otherWeight * 0.24
-      + celeb * 1.12 - celebCheerWave * 0.16;
-    const lElbowRoll =
-      state.otherWeight * 0.20
-      + celeb * 0.56 - celebCheerWave * 0.24;
-    const lWristRoll = -celebCheerWave * 0.28;
-    const lForwardPitch = state.otherWeight * 0.55 + celeb * 0.16;
-    const lUpwardShift = celeb * 0.04;
-    const lForwardPush = state.otherWeight * 0.06;
+    ur.uShoulderRoll.value = waveArm * 0.72 + state.reachWeight * 0.22;
+    ur.uElbowRoll.value = waveArm * 0.42 + state.reachWeight * 0.18;
+    ur.uWristRoll.value = waveWrist * 0.24;
+    ur.uForwardPitch.value = state.reachWeight * 0.48;
+    ur.uForwardPush.value = state.reachWeight * 0.05 + waveArm * 0.02;
+    ur.uOpacity.value = seatedOpacity;
 
     ul.uBreath.value = breath;
-    ul.uSway.value = idleSway + celebSway * 0.6;
+    ul.uSway.value = idleSway;
     ul.uBounce.value = state.bounceWeight;
-    ul.uShoulderRoll.value = lShoulderRoll;
-    ul.uElbowRoll.value = lElbowRoll;
-    ul.uWristRoll.value = lWristRoll;
-    ul.uForwardPitch.value = lForwardPitch;
-    ul.uInwardShift.value = 0;
-    ul.uUpwardShift.value = lUpwardShift;
-    ul.uForwardPush.value = lForwardPush;
+    ul.uShoulderRoll.value = state.otherWeight * 0.24;
+    ul.uElbowRoll.value = state.otherWeight * 0.20;
+    ul.uWristRoll.value = 0;
+    ul.uForwardPitch.value = state.otherWeight * 0.50;
+    ul.uForwardPush.value = state.otherWeight * 0.05;
+    ul.uOpacity.value = seatedOpacity;
+
+    // Update Forward-Push Discard Pose Uniforms
+    ud.uTime.value = t;
+    ud.uBreath.value = breath;
+    ud.uHeadTilt.value = headTilt;
+    ud.uHeadNod.value = state.nodWeight;
+    ud.uHairSway.value = state.hairPos + idleSway * 2.4;
+    ud.uHaloFloat.value = haloFloat;
+    ud.uPush.value = discardPush;
+    ud.uBlink.value = effectiveBlink;
+    ud.uCall.value = state.callWeight * (1.0 - state.happyWeight);
+    ud.uHappy.value = state.happyWeight;
+    ud.uOpacity.value = discardOpacity;
+
+    // Update Full-Body Mid-Air Jump Celebration Uniforms
+    uc.uTime.value = t;
+    uc.uHopPhase.value = hopPhase;
+    uc.uCheerWave.value = cheerWave;
+    uc.uOpacity.value = celebOpacity;
   }
 
-  function rotate2D(px, py, pivX, pivY, angle) {
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const dx = px - pivX, dy = py - pivY;
-    return [pivX + dx * c - dy * s, pivY + dx * s + dy * c];
-  }
-
-  // Computes exact real-time 3D world position of her pinching fingertips,
-  // mirroring live2dArmVertex (including TRUE 3D forward X-pitch & rig lean!) 1:1.
+  // Exact world position right beneath her outstretched curved fingertips on pose-discard.webp
+  // mirrors live2dDiscardVertex math 1:1 so the 3D mahjong tile moves glued under her pushing fingers!
   function heldTileWorldPosition() {
-    const ur = armR.material.uniforms;
-    const armMeta = meta.armR;
-    const side = -1.0;
-    // Exact index/thumb pinch point on arm-r.webp (pixel ~136, 982 in 864x1152 -> u=0.157, v=0.148)
-    const tipU = 0.157;
-    const tipV = 0.148;
-    let px = (tipU - 0.5) * width;
-    let py = (tipV - 0.5) * height;
+    const ud = discardMaterial.uniforms;
+    const uPush = ud.uPush.value;
+    let px = (handTip[0] - 0.5) * width;
+    let py = (handTip[1] - 0.5) * height;
+    // At handTip, handMask ≈ 1.0 and tipMask = 1.0
+    const liftY = (0.068 + 0.025) * height;
+    const pushZ = (0.14 + 0.10) * height * uPush;
+    const inwardX = (0.045 + 0.025) * width * uPush;
 
-    const shX = (armMeta.shoulder[0] - 0.5) * width;
-    const shY = (armMeta.shoulder[1] - 0.5) * height;
-    const elX = (armMeta.elbow[0] - 0.5) * width;
-    const elY = (armMeta.elbow[1] - 0.5) * height;
-    const wrX = (armMeta.wrist[0] - 0.5) * width;
-    const wrY = (armMeta.wrist[1] - 0.5) * height;
-    const waistY = (0.34 - 0.5) * height;
-
-    const belowShoulder = 1.0 - MathUtils.smoothstep(tipV, armMeta.shoulder[1] - 0.03, armMeta.shoulder[1] + 0.025);
-    const forearmW = 1.0 - MathUtils.smoothstep(tipV, armMeta.elbow[1] - 0.055, armMeta.elbow[1] + 0.055);
-    const handW = 1.0 - MathUtils.smoothstep(tipV, armMeta.wrist[1] - 0.035, armMeta.wrist[1] + 0.035);
-
-    const shAngle = side * ur.uShoulderRoll.value;
-    [px, py] = rotate2D(px, py, shX, shY, shAngle * belowShoulder);
-
-    const [elMX, elMY] = rotate2D(elX, elY, shX, shY, shAngle);
-    const elAngle = side * ur.uElbowRoll.value;
-    [px, py] = rotate2D(px, py, elMX, elMY, elAngle * forearmW);
-
-    const [wrT1X, wrT1Y] = rotate2D(wrX, wrY, shX, shY, shAngle);
-    const [wrMX, wrMY] = rotate2D(wrT1X, wrT1Y, elMX, elMY, elAngle);
-    [px, py] = rotate2D(px, py, wrMX, wrMY, side * ur.uWristRoll.value * handW);
-
-    // Mirror exact 3D forward X-pitch toward +Z (mahjong table!)
-    const zBase = 0.14;
-    const pitch = ur.uForwardPitch.value * belowShoulder;
-    const dySh = py - shY;
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    py = shY + dySh * cp;
-    let pz = zBase - dySh * sp + ur.uForwardPush.value * height * (0.20 + 0.80 * forearmW);
-
-    // Mirror post-pitch inward aim & upward clearance arc 1:1 with live2dArmVertex!
-    px += (-side * ur.uInwardShift.value) * width * (0.25 * belowShoulder + 0.75 * forearmW);
-    py += ur.uUpwardShift.value * height * (0.30 * belowShoulder + 0.70 * forearmW);
-
-    const aboveWaist = MathUtils.smoothstep(armMeta.shoulder[1], 0.24, 0.52);
-    py += ur.uBreath.value * aboveWaist * 0.032 + ur.uBounce.value * 0.085;
-    const upperSway = MathUtils.smoothstep(armMeta.shoulder[1], 0.14, 0.65);
-    [px, py] = rotate2D(px, py, 0, waistY, ur.uSway.value * upperSway);
-
-    // Offset slightly in front of fingers (+0.16) so 3D tile never clips behind arm plane
-    pz += 0.16;
+    px += inwardX;
+    py += liftY - 0.024 * height * uPush;
+    // Slightly below & in front of her curved downward fingertips so her fingers rest cleanly ON TOP of the tile!
+    const tileOffsetY = isPreview ? -0.10 : -0.18;
+    const pz = 0.18 + pushZ + (isPreview ? 0.14 : 0.24);
 
     group.updateMatrixWorld(true);
-    return rig.localToWorld(new Vector3(px, py + height * 0.5, pz));
+    return rig.localToWorld(new Vector3(px, py + height * 0.5 + tileOffsetY, pz));
   }
 
   function handWorldPosition() {
@@ -832,6 +992,10 @@ export async function createLive2DPuppet(seat, options = {}) {
     group.removeFromParent();
     bodyGeometry.dispose();
     bodyMaterial.dispose();
+    discardGeometry.dispose();
+    discardMaterial.dispose();
+    celebrateGeometry.dispose();
+    celebrateMaterial.dispose();
     armR.geometry.dispose();
     armR.material.dispose();
     armL.geometry.dispose();
@@ -842,6 +1006,8 @@ export async function createLive2DPuppet(seat, options = {}) {
     happyMap.dispose();
     armRMap.dispose();
     armLMap.dispose();
+    discardMap.dispose();
+    celebrateMap.dispose();
   }
 
   return {

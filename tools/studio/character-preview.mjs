@@ -143,8 +143,8 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     const ratio = width / height;
     camera.aspect = ratio;
     const vFov = (camera.fov * Math.PI) / 180;
-    const halfH = puppet.height * 0.5 + 0.46;
-    const halfW = puppet.width * 0.5 + 0.48;
+    const halfH = puppet.height * 0.5 + 0.64;
+    const halfW = puppet.width * 0.5 + 0.56;
     const distH = halfH / Math.tan(vFov / 2);
     const distW = halfW / (Math.tan(vFov / 2) * ratio);
     const dist = Math.max(distH, distW);
@@ -169,22 +169,22 @@ async function openLive2DPreview(host, seat, onManualMotion) {
       if (d >= 0 && d < propThrow.holdSec) {
         const tip = puppet.heldTileWorldPosition();
         const hp = d / propThrow.holdSec;
-        const reachTilt = Math.max(0, (hp - 0.30) / 0.70);
+        const pushTilt = Math.max(0, (hp - 0.25) / 0.75);
         propTile.node.position.copy(tip);
-        propTile.node.rotation.set(0.18 + 0.58 * reachTilt, 0.16 * (1 - reachTilt), 0.22 * (1 - 0.6 * reachTilt));
-        propTile.node.scale.setScalar(1.0);
+        propTile.node.rotation.set(0.32 + 0.65 * pushTilt, 0.08 * (1 - pushTilt), 0.06 * (1 - pushTilt));
+        propTile.node.scale.setScalar(1.0 + 0.14 * pushTilt);
         propThrow.releasePos.copy(tip);
         propTile.node.visible = true;
       } else if (d >= propThrow.holdSec && d < propThrow.holdSec + propThrow.flySec) {
         const t = Math.min(1, (d - propThrow.holdSec) / propThrow.flySec);
         const ease = 1 - (1 - t) ** 2.2;
         propTile.node.position.set(
-          propThrow.releasePos.x + ease * 0.28,
-          propThrow.releasePos.y - ease * 0.78 + Math.sin(Math.PI * t) * 0.18,
-          propThrow.releasePos.z + ease * 1.65
+          propThrow.releasePos.x + ease * 0.20,
+          propThrow.releasePos.y - ease * 0.72 + Math.sin(Math.PI * t) * 0.14,
+          propThrow.releasePos.z + ease * 2.1
         );
-        propTile.node.rotation.set(0.76 + ease * 0.75, 0, 0.08 * (1 - ease));
-        propTile.node.scale.setScalar(1.0 + ease * 0.15);
+        propTile.node.rotation.set(0.97 + ease * 0.55, 0, 0);
+        propTile.node.scale.setScalar(1.14 + ease * 0.16);
         propTile.node.visible = true;
       } else {
         propTile.node.visible = false;
