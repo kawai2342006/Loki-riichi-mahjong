@@ -166,19 +166,19 @@ const live2dArmVertex = /* glsl */ `
     vec2 wrMoved = rotateAround(rotateAround(wrP, shP, shAngle), elMoved, elAngle);
     p = rotateAround(p, wrMoved, uSide * uWristRoll * handW);
 
-    // Subtle inward aim & upward lift (proportional to mesh size)
-    p.x += (-uSide * uInwardShift) * uSize.x * forearmW;
-    p.y += uUpwardShift * uSize.y * forearmW;
-
     // 2. TRUE 3D forward pitch around shoulder X-axis toward +Z (reaching out over the mahjong table!)
     float zBase = 0.14;
     float pitch = uForwardPitch * belowShoulder;
     float dySh = p.y - shP.y;
-    float dzSh = 0.0;
     float cp = cos(pitch);
     float sp = sin(pitch);
-    p.y = shP.y + dySh * cp - dzSh * sp;
-    float zOut = zBase - dySh * sp + dzSh * cp + uForwardPush * uSize.y * (0.20 + 0.80 * forearmW);
+    p.y = shP.y + dySh * cp;
+    float zOut = zBase - dySh * sp + uForwardPush * uSize.y * (0.20 + 0.80 * forearmW);
+
+    // Apply inward aim & upward clearance arc AFTER 3D pitch so the forearm & hand
+    // arc cleanly OVER TOP of the standing tiles without ever getting pitched down into them!
+    p.x += (-uSide * uInwardShift) * uSize.x * (0.25 * belowShoulder + 0.75 * forearmW);
+    p.y += uUpwardShift * uSize.y * (0.30 * belowShoulder + 0.70 * forearmW);
 
     // 3. Match body breathing, bounce & idle sway so shoulder seam stays 100% locked
     float aboveWaist = smoothstep(0.24, 0.52, uShoulder.y);
@@ -398,17 +398,18 @@ export async function createLive2DPuppet(seat, options = {}) {
     blinkDuration: 0.27,
     waveTimer: -1,
     waveDuration: 2.5,
-    // Discard choreography:
-    //   0.00..0.22s = Pick & lift tile cleanly above her wall
-    //   0.22..0.46s = Lean forward & reach right arm OUT toward the mahjong table surface!
-    //   0.46..0.60s = Crisp wrist snap releasing the tile down onto the river
-    //   0.60..0.92s = Smooth retract back to seat
+    // Discard choreography (high over-the-wall arc so hand NEVER clips through standing tiles!):
+    //   0.00..0.22s = Lift hand HIGH ABOVE the standing tile wall (y > 1.25) while still behind tiles
+    //   0.22..0.46s = Glide arm FORWARD OVER TOP of the standing tiles out over the river!
+    //   0.44..0.60s = Gentle wrist push/snap releasing tile onto the river while staying clear above tiles
+    //   0.60..0.94s = Lift cleanly back OVER the standing tiles and settle into seat
     discardTimer: -1,
-    discardDuration: 0.92,
+    discardDuration: 0.94,
     discardReach: false,
-    // Standing-up happy win celebration (自摸 / 榮和 / 慶祝)
+    // Standing-up happy win celebration (triggers AFTER hand flips open on reveal!)
     celebrateTimer: -1,
-    celebrateDuration: 3.0,
+    celebrateDelay: 0,
+    celebrateDuration: 2.4,
     celebrateWeight: 0,
     onWaveDone: null,
     onBlinkDone: null,
@@ -443,17 +444,12 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.onDiscardDone = onDone ?? null;
   }
 
-  function triggerCelebrate(durationSec = 3.2, onDone = null, keepStanding = false) {
+  function triggerCelebrate(durationSec = 2.6, onDone = null, delaySec = 0) {
     state.waveTimer = -1;
     state.discardTimer = -1;
-    // If already standing up (e.g., tsumo -> hands reveal beat), smoothly extend without dropping down!
-    if (keepStanding && state.celebrateTimer >= 0) {
-      state.celebrateTimer = Math.min(state.celebrateTimer, 0.45);
-      state.celebrateDuration = Math.max(state.celebrateTimer + durationSec, durationSec);
-    } else {
-      state.celebrateTimer = 0;
-      state.celebrateDuration = durationSec;
-    }
+    state.celebrateTimer = 0;
+    state.celebrateDelay = Math.max(0, delaySec);
+    state.celebrateDuration = durationSec;
     if (onDone) state.onCelebrateDone = onDone;
   }
 
@@ -462,16 +458,16 @@ export async function createLive2DPuppet(seat, options = {}) {
       triggerDiscard(kind === "reach");
       return;
     }
-    if (kind === "tsumo") {
-      triggerCelebrate(4.8);
-      return;
-    }
-    if (kind === "ron") {
-      triggerCelebrate(3.6);
+    if (kind === "tsumo" || kind === "ron") {
+      // Wait for the winning hand to flip open (reveal) before standing up!
+      // While the 自摸 / 榮和 banner & 2D cut-in play, show an excited seated smile.
+      state.cue = { kind, elapsed: 0, duration: kind === "tsumo" ? 2.1 : 0.95 };
       return;
     }
     if (kind === "reveal") {
-      triggerCelebrate(2.5, null, true);
+      // Trigger joyful stand-up celebration RIGHT AFTER her 14 tiles flip open (~360ms flip)!
+      state.cue = null;
+      triggerCelebrate(2.35, null, 0.36);
       return;
     }
     state.cue = { kind, elapsed: 0, duration: Math.max(0.28, (durationMs ?? 550) / 1000) };
@@ -482,6 +478,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.waveTimer = -1;
     state.discardTimer = -1;
     state.celebrateTimer = -1;
+    state.celebrateDelay = 0;
   }
 
   function update(dt, reducedMotion = false) {
@@ -537,11 +534,9 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
-    // 3. Forward Table-Reach Discard Choreography (0.92s)
-    //   Phase 1 (0.00..0.22s): Lift tile up cleanly above her wall
-    //   Phase 2 (0.22..0.52s): Lean forward & extend arm STRAIGHT OUT toward the mahjong table!
-    //   Phase 3 (0.42..0.60s): Crisp downward-forward wrist snap placing the tile into the river
-    //   Phase 4 (0.58..0.92s): Smooth retract back to chair
+    // 3. Over-The-Wall Forward Table-Reach Discard Choreography (0.94s)
+    //   Lift comes UP FIRST (0..0.18s) and stays HIGH until AFTER forward reach pulls back (0.68..0.94s),
+    //   so her arm & tile ALWAYS pass cleanly OVER TOP of the standing tiles (never through them)!
     let discardLift = 0;
     let discardForward = 0;
     let discardSnap = 0;
@@ -557,55 +552,62 @@ export async function createLive2DPuppet(seat, options = {}) {
         state.onDiscardDone = null;
         cb?.();
       } else {
-        // Lift ramps quickly at 0..0.16s, transitions into forward reach, retracts by 0.88s
-        discardLift = MathUtils.smoothstep(d, 0.0, 0.15) * (1.0 - MathUtils.smoothstep(d, 0.56, 0.88));
-        // Forward table extension ramps smoothly 0.14..0.40s, holds right over table 0.40..0.54s, pulls back 0.54..0.90s
-        discardForward = MathUtils.smoothstep(d, 0.14, 0.40) * (1.0 - MathUtils.smoothstep(d, 0.54, 0.90));
-        // Crisp wrist snap right at tile release (0.40..0.62s)
-        if (d >= 0.40 && d <= 0.64) {
-          discardSnap = Math.sin(((d - 0.40) / 0.24) * Math.PI);
+        // High clearance envelope: rises fast BEFORE moving forward, stays high until AFTER pulling back!
+        discardLift = MathUtils.smoothstep(d, 0.0, 0.16) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.94));
+        // Forward reach over top of the standing tiles: starts AFTER lift is high (0.18s), pulls back BEFORE lift drops (0.70s)!
+        discardForward = MathUtils.smoothstep(d, 0.18, 0.42) * (1.0 - MathUtils.smoothstep(d, 0.54, 0.76));
+        // Gentle forward push/flick right above the river (0.42..0.58s)
+        if (d >= 0.40 && d <= 0.60) {
+          discardSnap = Math.sin(((d - 0.40) / 0.20) * Math.PI);
         }
-        discardNod = discardLift * 0.20 + discardForward * 0.34 + discardSnap * 0.36;
-        discardTilt = discardLift * 0.045 - discardForward * 0.03;
+        discardNod = discardLift * 0.18 + discardForward * 0.28 + discardSnap * 0.26;
+        discardTilt = discardLift * 0.04 - discardForward * 0.025;
         if (state.discardReach) {
           discardCall = MathUtils.smoothstep(d, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.58, 0.85));
         }
       }
     }
 
-    // 4. Stand-Up Joyful Win Celebration (自摸 / 榮和 / 慶祝)
+    // 4. Stand-Up Joyful Win Celebration (triggers AFTER hand flips open!)
     let celebTarget = 0;
     let celebCheerWave = 0;
     let celebHop = 0;
     let celebSway = 0;
     let celebTilt = 0;
+    let preRevealSmile = 0;
     if (state.celebrateTimer >= 0) {
       state.celebrateTimer += step;
-      const c = state.celebrateTimer;
-      const dur = state.celebrateDuration;
-      if (c >= dur) {
-        state.celebrateTimer = -1;
-        const cb = state.onCelebrateDone;
-        state.onCelebrateDone = null;
-        cb?.();
+      const elapsedSinceTrigger = state.celebrateTimer;
+      if (elapsedSinceTrigger < state.celebrateDelay) {
+        // While winning tiles are actively flipping open, smile brightly in seat before jumping up!
+        preRevealSmile = MathUtils.smoothstep(elapsedSinceTrigger, 0.0, Math.max(0.12, state.celebrateDelay * 0.7));
       } else {
-        // Energetic stand-up rise (0..0.32s with lively spring overshoot), hold upright, smooth sit down (last 0.48s)
-        const rise = MathUtils.smoothstep(c, 0.0, 0.30);
-        const overshoot = c < 0.48 ? Math.sin(Math.min(1, c / 0.48) * Math.PI) * 0.14 : 0;
-        const sit = 1.0 - MathUtils.smoothstep(c, Math.max(0.5, dur - 0.50), dur);
-        celebTarget = Math.min(1.14, (rise + overshoot) * sit);
-        const active = MathUtils.smoothstep(c, 0.14, 0.34) * sit;
-        // Rhythmic happy victory bounces & double-arm cheering wave
-        celebHop = active * Math.abs(Math.sin(c * 6.8));
-        celebCheerWave = active * Math.sin(c * 7.6);
-        celebSway = active * Math.sin(c * 3.8) * 0.045;
-        celebTilt = active * Math.sin(c * 3.8 + 0.4) * 0.095;
+        const c = elapsedSinceTrigger - state.celebrateDelay;
+        const dur = state.celebrateDuration;
+        if (c >= dur) {
+          state.celebrateTimer = -1;
+          state.celebrateDelay = 0;
+          const cb = state.onCelebrateDone;
+          state.onCelebrateDone = null;
+          cb?.();
+        } else {
+          // Energetic stand-up rise (0..0.30s with spring overshoot), hold upright, smooth sit down (last 0.46s)
+          const rise = MathUtils.smoothstep(c, 0.0, 0.28);
+          const overshoot = c < 0.46 ? Math.sin(Math.min(1, c / 0.46) * Math.PI) * 0.14 : 0;
+          const sit = 1.0 - MathUtils.smoothstep(c, Math.max(0.5, dur - 0.46), dur);
+          celebTarget = Math.min(1.14, (rise + overshoot) * sit);
+          const active = MathUtils.smoothstep(c, 0.12, 0.30) * sit;
+          celebHop = active * Math.abs(Math.sin(c * 6.8));
+          celebCheerWave = active * Math.sin(c * 7.6);
+          celebSway = active * Math.sin(c * 3.8) * 0.045;
+          celebTilt = active * Math.sin(c * 3.8 + 0.4) * 0.095;
+        }
       }
     }
 
-    // 5. Other Gameplay Call Cues (吃 / 碰 / 槓 / 摸牌)
+    // 5. Other Gameplay Call Cues (吃 / 碰 / 槓 / 摸牌 / pre-reveal 自摸・榮和 smile)
     let targetCall = discardCall;
-    let targetHappy = Math.max(waveHappy, Math.min(1, celebTarget));
+    let targetHappy = Math.max(waveHappy, Math.min(1, celebTarget), preRevealSmile);
     let targetReach = 0;
     let targetOther = 0;
     let targetNod = discardNod;
@@ -618,11 +620,16 @@ export async function createLive2DPuppet(seat, options = {}) {
       if (p >= 1) {
         state.cue = null;
       } else {
-        const env = p < 0.28
-          ? MathUtils.smoothstep(p, 0, 0.28)
-          : 1.0 - MathUtils.smoothstep(p, 0.36, 1.0);
+        const env = p < 0.22
+          ? MathUtils.smoothstep(p, 0, 0.22)
+          : 1.0 - MathUtils.smoothstep(p, 0.72, 1.0);
         const k = state.cue.kind;
-        if (k === "chi" || k === "pon" || k === "daiminkan" || k === "ankan" || k === "kakan") {
+        if (k === "tsumo" || k === "ron") {
+          // Pre-reveal beat: stay seated with a bright eager happy smile!
+          targetHappy = Math.max(targetHappy, env);
+          targetBounce = Math.max(targetBounce, env * 0.25);
+          cueTilt += env * 0.045;
+        } else if (k === "chi" || k === "pon" || k === "daiminkan" || k === "ankan" || k === "kakan") {
           targetCall = Math.max(targetCall, env);
           targetReach = env * 0.85;
           targetOther = env * 0.80;
@@ -659,13 +666,13 @@ export async function createLive2DPuppet(seat, options = {}) {
     const effectiveBlink = blinkVal * (1.0 - state.happyWeight);
 
     // Whole-character rig posture:
-    //  - Discard: lean gracefully forward toward the mahjong table!
+    //  - Discard: rise up slightly (+0.48 on table) & lean gently forward so shoulder clears the tile wall!
     //  - Celebrate: STAND UP enthusiastically out of her chair with happy rhythmic hops!
     const standLift = celeb * (isPreview ? height * 0.085 : height * 0.215) + celebHop * (isPreview ? 0.09 : 0.22);
-    const forwardLeanY = discardLift * (isPreview ? 0.04 : 0.14) - discardForward * (isPreview ? 0.02 : 0.06);
-    rig.position.y = standLift + forwardLeanY;
-    rig.position.z = discardForward * (isPreview ? 0.22 : 0.52) + celeb * (isPreview ? 0.14 : 0.36);
-    rig.rotation.x = discardForward * (isPreview ? 0.09 : 0.16) - celeb * 0.04;
+    const overWallLift = discardLift * (isPreview ? 0.06 : 0.48);
+    rig.position.y = standLift + overWallLift;
+    rig.position.z = discardForward * (isPreview ? 0.24 : 0.46) + celeb * (isPreview ? 0.14 : 0.36);
+    rig.rotation.x = discardForward * (isPreview ? 0.06 : 0.10) - celeb * 0.04;
     rig.rotation.z = celebSway;
 
     // Update Body Uniforms
@@ -683,35 +690,37 @@ export async function createLive2DPuppet(seat, options = {}) {
     u.uHappy.value = state.happyWeight;
 
     // Compute Right Arm (viewer-left) kinematics:
-    //  - Discard: lift slightly out -> then straighten inward & pitch 66° FORWARD straight out over the table!
+    //  - Discard: FIRST lifts high ABOVE standing tile top (y > 1.25), THEN extends forward
+    //    OVER TOP of the standing tiles to push the tile out over the river, NEVER clipping through!
     //  - Wave: classic cheerful sideways wave
     //  - Celebrate: high joyful victory raise + rhythmic cheer!
     const rShoulderRoll =
       waveArm * 0.72
       + state.reachWeight * 0.22
-      + discardLift * (0.64 - discardForward * 0.42)
+      + discardLift * (0.98 - discardForward * 0.48)
       + celeb * 1.12 + celebCheerWave * 0.16;
     const rElbowRoll =
       waveArm * 0.42
       + state.reachWeight * 0.18
-      + discardLift * (0.48 - discardForward * 0.32) - discardSnap * 0.36
+      + discardLift * (0.56 - discardForward * 0.36) - discardSnap * 0.24
       + celeb * 0.56 + celebCheerWave * 0.24;
     const rWristRoll =
       waveWrist * 0.24
-      - discardSnap * 0.42
+      - discardSnap * 0.34
       + celebCheerWave * 0.28;
     const rForwardPitch =
       state.reachWeight * 0.48
-      + discardLift * 0.38
-      + discardForward * 0.92
-      + discardSnap * 0.18
+      + discardLift * 0.28
+      + discardForward * 1.18
+      + discardSnap * 0.12
       + celeb * 0.16;
     const rInwardShift =
-      discardLift * 0.035 + discardForward * 0.105 + discardSnap * 0.03;
+      discardLift * 0.04 + discardForward * 0.13 + discardSnap * 0.04;
+    // Strong post-pitch upward clearance arc so forearm & hand glide clearly OVER y=0.88 standing tiles!
     const rUpwardShift =
-      discardLift * 0.055 - discardForward * 0.015 - discardSnap * 0.025 + celeb * 0.04;
+      discardLift * 0.115 + discardForward * 0.055 - discardSnap * 0.025 + celeb * 0.04;
     const rForwardPush =
-      state.reachWeight * 0.06 + discardForward * 0.18 + discardSnap * 0.06 + waveArm * 0.02;
+      state.reachWeight * 0.05 + discardForward * 0.09 + discardSnap * 0.04 + waveArm * 0.02;
 
     ur.uBreath.value = breath;
     ur.uSway.value = idleSway + celebSway * 0.6;
@@ -791,9 +800,6 @@ export async function createLive2DPuppet(seat, options = {}) {
     const [wrMX, wrMY] = rotate2D(wrT1X, wrT1Y, elMX, elMY, elAngle);
     [px, py] = rotate2D(px, py, wrMX, wrMY, side * ur.uWristRoll.value * handW);
 
-    px += (-side * ur.uInwardShift.value) * width * forearmW;
-    py += ur.uUpwardShift.value * height * forearmW;
-
     // Mirror exact 3D forward X-pitch toward +Z (mahjong table!)
     const zBase = 0.14;
     const pitch = ur.uForwardPitch.value * belowShoulder;
@@ -801,6 +807,10 @@ export async function createLive2DPuppet(seat, options = {}) {
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     py = shY + dySh * cp;
     let pz = zBase - dySh * sp + ur.uForwardPush.value * height * (0.20 + 0.80 * forearmW);
+
+    // Mirror post-pitch inward aim & upward clearance arc 1:1 with live2dArmVertex!
+    px += (-side * ur.uInwardShift.value) * width * (0.25 * belowShoulder + 0.75 * forearmW);
+    py += ur.uUpwardShift.value * height * (0.30 * belowShoulder + 0.70 * forearmW);
 
     const aboveWaist = MathUtils.smoothstep(armMeta.shoulder[1], 0.24, 0.52);
     py += ur.uBreath.value * aboveWaist * 0.032 + ur.uBounce.value * 0.085;
