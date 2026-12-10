@@ -1192,8 +1192,8 @@ const StudioWin = (() => {
   const storageKey="riichi-studio-offline-v1";
   const testMode=new URLSearchParams(location.search).get("test")==="1";
   const actionLabel=k=>k==="pass-turn"?"照常出牌":Game.kindName(k);
-  const callDuration=1000,winFlipDuration=420,winHoldDuration=2100;
-  const winWordDuration=500,winStrikeDuration=340,tsumoCutInDuration=1050,tsumoFocusDuration=190;
+  const callDuration=1000,winFlipDuration=420,winHoldDuration=2350;
+  const winWordDuration=680,winStrikeDuration=840,tsumoCutInDuration=1220,tsumoFocusDuration=160;
   const scoreScale="評分使用 Mortal-S42（v4）。同一手的選擇中，最高 Q 值換算為 100 分，最低為 0 分，其餘按比例四捨五入。全部 Q 值相同時，各選擇均為 100 分。練習評分為標準化 Q 值的平均再平方乘 100。";
   const scoreFactors="向聽、有效牌及放銃風險是雀研室另行計算的局面資訊。舊版手寫評分與 Mortal 評分分開統計。";
   function callAnnouncement(event){
@@ -1747,15 +1747,222 @@ const StudioWin = (() => {
       cutIn+
       '<div class="seat-word"><strong data-lettering="'+label+'">'+label+'</strong>'+sub+'</div></div>';
   }
-  function tsumoCutIn(i,seatName){
+  function winWordBurst(winners,kind){
+    const lead=winners[0]?.i??0;
+    const label=kind==="tsumo"?"自摸":"和";
+    const names=winners.map(w=>pos[w.i]).join("、");
+    const tag=names+" · "+(kind==="tsumo"?"自摸":winners.length>1?"雙響榮和":"榮和");
+    return '<div class="win-word-burst" data-kind="'+kind+'" data-seat="'+lead+'">'+
+      '<div class="win-ink-splash" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'+
+      '<div class="win-word-core"><strong data-lettering="'+label+'">'+label+'</strong>'+
+      '<span class="win-word-tag">'+tag+'</span></div></div>';
+  }
+  function winCutIn(winners,kind,seatNames){
+    const i=winners[0]?.i??0;
     const art=characterArt[i],custom=StudioAppearance.images();
-    const banner=custom["tsumo-banners"]?.[i];
-    const picture=banner?portrait(banner.src,"tsumo-banner-image"):
-      '<div class="seat-cut-in"><i></i>'+portrait(custom.avatars?.[i]?.src??art?.actions?.tsumo??art?.cutIn,"seat-cut-in-art")+'</div>';
-    return '<div class="tsumo-cut-in'+(banner?' has-custom-banner':'')+'" data-seat="'+i+'" style="--banner-time:'+tsumoCutInDuration+'ms">'+picture+
-      '<div class="tsumo-caption"><strong>自摸</strong><span>'+seatName+'</span></div></div>';
+    const banner=kind==="tsumo"?custom["tsumo-banners"]?.[i]:null;
+    const portraitSrc=custom.avatars?.[i]?.src??art?.actions?.[kind]??art?.cutIn;
+    const figure=banner?portrait(banner.src,"win-cut-in-banner-img"):
+      '<div class="win-cut-in-figure"><i></i>'+portrait(portraitSrc,"win-cut-in-art")+'</div>';
+    const word=kind==="tsumo"?"自摸":winners.length>1?"雙響榮和":"榮和";
+    const sub=winners.length>1?winners.map(w=>pos[w.i]).join(" · "):(seatNames[i]??pos[i]);
+    const petals='<div class="win-cut-in-petals" aria-hidden="true">'+
+      Array.from({length:10},(_,k)=>'<i style="--p:'+k+'"></i>').join("")+'</div>';
+    return '<div class="win-cut-in'+(banner?' has-custom-banner':'')+'" data-seat="'+i+'" data-kind="'+kind+'" style="--banner-time:'+tsumoCutInDuration+'ms">'+
+      '<div class="win-cut-in-dim" aria-hidden="true"></div>'+
+      '<div class="win-cut-in-band">'+
+        '<div class="win-cut-in-bg" aria-hidden="true"><i></i><i></i></div>'+
+        figure+
+        '<div class="win-cut-in-caption"><strong data-lettering="'+word+'">'+word+'</strong><span>'+sub+'</span></div>'+
+        petals+
+      '</div></div>';
   }
   const strikeEffect='<span class="win-impact" aria-hidden="true"><i></i></span>';
+  function strikeLayerMarkup(kind,strikeId){
+    return '<div class="win-strike-layer" data-kind="'+kind+'" data-strike-id="'+strikeId+'">'+
+      '<div class="win-strike-flash" aria-hidden="true"></div>'+
+      '<canvas class="win-strike-canvas" aria-hidden="true"></canvas></div>';
+  }
+  let strikeRaf=0,strikeShakeTimer=0;
+  function stopStrikeFX(){
+    if(strikeRaf){cancelAnimationFrame(strikeRaf);strikeRaf=0;}
+    clearTimeout(strikeShakeTimer);
+    $("#table")?.classList.remove("strike-shaking");
+  }
+  function startStrikeCanvas(canvas,kind){
+    stopStrikeFX();
+    const host=$("#seat-effects"),tableEl=$("#table");
+    if(!canvas || !host)return;
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rect=host.getBoundingClientRect();
+    const w=Math.max(320,Math.round(rect.width)),h=Math.max(240,Math.round(rect.height));
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    canvas.width=Math.round(w*dpr);
+    canvas.height=Math.round(h*dpr);
+    const ctx=canvas.getContext("2d");
+    if(!ctx)return;
+    const cs=getComputedStyle(host);
+    const px=parseFloat(cs.getPropertyValue("--hit-x"));
+    const py=parseFloat(cs.getPropertyValue("--hit-y"));
+    const hitX=Number.isFinite(px)?px:w*0.5;
+    const hitY=Number.isFinite(py)?py:h*0.5;
+    const isTsumo=kind==="tsumo";
+    const pal=isTsumo
+      ? {outer:"rgba(255,155,35,",mid:"rgba(255,222,102,",core:"rgba(255,255,255,",arc:"rgba(128,236,255,"}
+      : {outer:"rgba(22,110,255,",mid:"rgba(92,228,255,",core:"rgba(255,255,255,",arc:"rgba(165,246,255,"};
+    if(!reduced && tableEl){
+      tableEl.classList.remove("strike-shaking");
+      void tableEl.offsetWidth;
+      tableEl.classList.add("strike-shaking");
+      strikeShakeTimer=setTimeout(()=>tableEl.classList.remove("strike-shaking"),620);
+    }
+    function buildBolt(x0,y0,x1,y1,disp,depth){
+      if(depth<=0)return [[x0,y0],[x1,y1]];
+      const mx=(x0+x1)*0.5+(Math.random()-0.5)*disp;
+      const my=(y0+y1)*0.5+(Math.random()-0.5)*disp*0.26;
+      const a=buildBolt(x0,y0,mx,my,disp*0.56,depth-1);
+      const b=buildBolt(mx,my,x1,y1,disp*0.56,depth-1);
+      return a.concat(b.slice(1));
+    }
+    function strokePath(pts,width,color){
+      if(pts.length<2)return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0],pts[0][1]);
+      for(let k=1;k<pts.length;k++)ctx.lineTo(pts[k][0],pts[k][1]);
+      ctx.lineWidth=width;
+      ctx.strokeStyle=color;
+      ctx.lineCap="round";
+      ctx.lineJoin="round";
+      ctx.stroke();
+    }
+    const sparks=Array.from({length:42},()=>{
+      const ang=Math.random()*Math.PI*2;
+      const spd=190+Math.random()*540;
+      return {
+        vx:Math.cos(ang)*spd,
+        vy:Math.sin(ang)*spd-110,
+        len:10+Math.random()*24,
+        size:1.8+Math.random()*3.2,
+        alt:Math.random()<0.35
+      };
+    });
+    let bolts=[];
+    let lastSeed=-999;
+    function reseedBolts(){
+      bolts=[];
+      const topX=hitX+(Math.random()-0.5)*Math.min(130,w*0.14);
+      const main=buildBolt(topX,-24,hitX,hitY,Math.min(150,w*0.16),5);
+      bolts.push({pts:main,scale:1.0});
+      // Twin crackling secondary trunk weaving around main bolt
+      bolts.push({pts:buildBolt(topX+(Math.random()-0.5)*90,-24,hitX+(Math.random()-0.5)*22,hitY,Math.min(180,w*0.18),4),scale:0.62});
+      // 6 jagged forking branches bursting outward off the main pillar
+      for(let b=0;b<6;b++){
+        const idx=Math.max(2,Math.min(main.length-3,Math.floor(main.length*(0.12+b*0.14))));
+        const [bx,by]=main[idx];
+        const dir=(b%2===0?1:-1)*(0.7+Math.random()*0.65);
+        const ex=bx+dir*(75+Math.random()*165);
+        const ey=by+45+Math.random()*135;
+        bolts.push({pts:buildBolt(bx,by,ex,ey,65,3),scale:0.42});
+      }
+      // 7 surface-crawling electric arcs radiating from the impact crater across the mahjong table!
+      for(let g=0;g<7;g++){
+        const ang=(g/7)*Math.PI*2+(Math.random()-0.5)*0.55;
+        const dist=85+Math.random()*185;
+        bolts.push({pts:buildBolt(hitX,hitY,hitX+Math.cos(ang)*dist,hitY+Math.sin(ang)*dist*0.72,48,3),scale:0.46});
+      }
+    }
+    const start=performance.now();
+    const duration=winStrikeDuration;
+    function draw(now){
+      if(!canvas.isConnected){strikeRaf=0;return;}
+      const elapsed=reduced?180:now-start;
+      const t=Math.min(1,elapsed/duration);
+      if(elapsed-lastSeed>36 || !bolts.length){reseedBolts();lastSeed=elapsed;}
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,w,h);
+      ctx.globalCompositeOperation="lighter";
+
+      const env=t<0.08?t/0.08:t<0.58?1.0:Math.max(0,1-(t-0.58)/0.42);
+      const pulse=0.84+0.16*Math.sin(elapsed*0.085);
+      const alpha=env*pulse;
+
+      // 1. Roaring sky-to-tile vertical electric plasma pillar
+      const pillarW=Math.min(185,w*0.18)*(0.72+0.42*Math.sin(Math.min(1,t*2.4)*Math.PI));
+      const pGrad=ctx.createLinearGradient(hitX-pillarW,0,hitX+pillarW,0);
+      pGrad.addColorStop(0,pal.outer+"0)");
+      pGrad.addColorStop(0.28,pal.outer+(0.42*alpha).toFixed(3)+")");
+      pGrad.addColorStop(0.46,pal.mid+(0.75*alpha).toFixed(3)+")");
+      pGrad.addColorStop(0.50,pal.core+(0.95*alpha).toFixed(3)+")");
+      pGrad.addColorStop(0.54,pal.mid+(0.75*alpha).toFixed(3)+")");
+      pGrad.addColorStop(0.72,pal.outer+(0.42*alpha).toFixed(3)+")");
+      pGrad.addColorStop(1,pal.outer+"0)");
+      ctx.fillStyle=pGrad;
+      ctx.fillRect(hitX-pillarW,-10,pillarW*2,hitY+36);
+
+      // 2. Massive impact ground bloom & scorching electric crater right on the winning/discarded tile!
+      const blastR=Math.min(265,Math.max(150,w*0.23))*(0.62+0.55*Math.sin(Math.min(1,t*1.8)*Math.PI*0.6));
+      const bGrad=ctx.createRadialGradient(hitX,hitY,4,hitX,hitY,blastR);
+      bGrad.addColorStop(0,pal.core+(0.98*alpha).toFixed(3)+")");
+      bGrad.addColorStop(0.18,pal.mid+(0.90*alpha).toFixed(3)+")");
+      bGrad.addColorStop(0.46,pal.outer+(0.52*alpha).toFixed(3)+")");
+      bGrad.addColorStop(1,pal.outer+"0)");
+      ctx.fillStyle=bGrad;
+      ctx.beginPath();
+      ctx.arc(hitX,hitY,blastR,0,Math.PI*2);
+      ctx.fill();
+
+      // 3. Expanding concentric electric shockwave rings ripping across the felt
+      for(let ring=0;ring<2;ring++){
+        const rt=Math.max(0,Math.min(1,(t-ring*0.11)/0.68));
+        if(rt<=0 || rt>=1)continue;
+        const ease=1-(1-rt)**2.4;
+        const rx=(30+ease*Math.min(310,w*0.29));
+        const ry=rx*0.66;
+        const ra=(1-rt)*0.85;
+        ctx.save();
+        ctx.translate(hitX,hitY);
+        ctx.beginPath();
+        ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);
+        ctx.lineWidth=10*(1-rt)+2;
+        ctx.strokeStyle=pal.outer+(ra*0.55).toFixed(3)+")";
+        ctx.stroke();
+        ctx.lineWidth=3.2*(1-rt)+1;
+        ctx.strokeStyle=pal.core+(ra*0.92).toFixed(3)+")";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Multi-pass fractal jagged thunderbolt + branching forks + table-crawling arcs
+      for(const bolt of bolts){
+        const s=bolt.scale;
+        strokePath(bolt.pts,36*s,pal.outer+(0.36*alpha).toFixed(3)+")");
+        strokePath(bolt.pts,15*s,pal.mid+(0.80*alpha).toFixed(3)+")");
+        strokePath(bolt.pts,5.2*s,pal.core+(0.98*alpha).toFixed(3)+")");
+      }
+
+      // 5. High-velocity radial plasma sparks & electric embers
+      const sec=elapsed/1000;
+      const spA=Math.max(0,1-t*1.12);
+      if(spA>0.02){
+        for(const sp of sparks){
+          const x=hitX+sp.vx*sec;
+          const y=hitY+sp.vy*sec+340*sec*sec;
+          const tx=x-sp.vx*0.028;
+          const ty=y-(sp.vy+680*sec)*0.028;
+          ctx.beginPath();
+          ctx.moveTo(tx,ty);
+          ctx.lineTo(x,y);
+          ctx.lineWidth=sp.size;
+          ctx.strokeStyle=(sp.alt?pal.arc:pal.core)+(spA*0.95).toFixed(3)+")";
+          ctx.stroke();
+        }
+      }
+
+      if(!reduced && t<1)strikeRaf=requestAnimationFrame(draw);
+      else strikeRaf=0;
+    }
+    strikeRaf=requestAnimationFrame(draw);
+  }
   function winningHands(v){
     return new Map(resultWinners(v).map(win=>{
       const player=v.snap.ps[win.i];
@@ -1766,9 +1973,17 @@ const StudioWin = (() => {
   function resultWinners(v){
     return (v.state?.result?.wins??[]).filter(win=>Number.isInteger(win.id));
   }
-  function showSeatEffects(markup){
+  function showSeatEffects(markup,strikeKind=""){
     const effects=$("#seat-effects");
-    if(effects.innerHTML!==markup)effects.innerHTML=markup;
+    if(effects.dataset.markup!==markup){
+      if(!strikeKind)stopStrikeFX();
+      effects.dataset.markup=markup;
+      effects.innerHTML=markup;
+      if(strikeKind){
+        const canvas=effects.querySelector(".win-strike-canvas");
+        if(canvas)startStrikeCanvas(canvas,strikeKind);
+      }
+    }
   }
   function table(v){
     const reveal=live()?winReveal:null;
@@ -1783,8 +1998,9 @@ const StudioWin = (() => {
       const style=i?Coach.styles[p.style]?.label:"";
       return pos[i]+(style?" · "+style:"");
     });
-    const stamp=stage==="word"?resultWinners(v).map(win=>seatEffect(win.i,reveal.kind)).join(""):
-      stage==="cut-in"?tsumoCutIn(reveal.target.seat,seatNames[reveal.target.seat]):call?seatEffect(call.i,call.kind):"";
+    const winList=resultWinners(v);
+    const stamp=stage==="word"?winWordBurst(winList,reveal.kind):
+      stage==="cut-in"?winCutIn(winList,reveal.kind,seatNames):call?seatEffect(call.i,call.kind):"";
     const focused=stage==="focus" || stage==="strike"?reveal.target:null;
     const impact=stage==="strike"?strikeEffect:"";
     const motion=discardMotion;
@@ -1797,7 +2013,8 @@ const StudioWin = (() => {
       lastDiscard:last, motion, sortedHand, bonusCount, roundLabel:roundText(s), names:pos,
       number:num, seatNames, refresh, characterCue:cue, scene:cursor??record
     })){
-      showSeatEffects(stamp+impact);
+      const strikeMarkup=stage==="strike"?strikeLayerMarkup(reveal.kind,reveal.at):"";
+      showSeatEffects(stamp+strikeMarkup,stage==="strike"?reveal.kind:"");
       return;
     }
     showSeatEffects(stamp);
@@ -2239,9 +2456,12 @@ const StudioWin = (() => {
     characterCue={kind,winners:end.wins.map(winner=>winner.i)};
     setQuizInert(true);
     feedback(end.wins.map(win=>pos[win.i]).join("、")+Game.kindName(kind));
-    const beats=[["word",winWordDuration]];
-    if(kind==="tsumo")beats.push(["cut-in",tsumoCutInDuration],["focus",tsumoFocusDuration]);
-    beats.push(["strike",winStrikeDuration]);
+    const beats=[
+      ["word",winWordDuration],
+      ["cut-in",tsumoCutInDuration],
+      ["focus",tsumoFocusDuration],
+      ["strike",winStrikeDuration]
+    ];
     playWinBeat(reveal,beats,0);
   }
   function playWinBeat(reveal,beats,index){
@@ -2314,6 +2534,7 @@ const StudioWin = (() => {
   }
   function showTestScenario(kind,play){
     clearTimeout(testTimer);
+    stopStrikeFX();
     testRun=null;callFlash=null;winReveal=null;discardMotion=null;
     const actor=Number($("#test-seat").value);
     const scene=StudioTestScenarios.create(kind,actor);

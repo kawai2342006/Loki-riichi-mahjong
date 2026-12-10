@@ -9,7 +9,7 @@ export const live2dCast = {
   2: {
     id: "tsukiyo",
     basePath: "./assets/studio/live2d/tsukiyo/",
-    version: "20261210-v6",
+    version: "20261210-v7",
     // World-space dimensions when seated at the parlor table
     tableHeight: 6.9,
     shoulderWorldY: 1.08,
@@ -799,8 +799,8 @@ export async function createLive2DPuppet(seat, options = {}) {
       return;
     }
     if (kind === "tsumo" || kind === "ron") {
-      // Stay seated smiling eagerly until her winning hand flips open (reveal)!
-      state.cue = { kind, elapsed: 0, duration: kind === "tsumo" ? 2.1 : 0.95 };
+      // Stay seated smiling eagerly throughout Word -> Giant Cut-In -> Lightning Strike until tiles flip open!
+      state.cue = { kind, elapsed: 0, duration: 2.95 };
       return;
     }
     if (kind === "reveal") {
@@ -926,15 +926,15 @@ export async function createLive2DPuppet(seat, options = {}) {
         state.onMeldDone = null;
         cb?.();
       } else {
-        meldStand = MathUtils.smoothstep(m, 0.0, 0.16) * (1.0 - MathUtils.smoothstep(m, 0.66, state.meldDuration));
-        meldAlpha = MathUtils.smoothstep(m, 0.03, 0.13) * (1.0 - MathUtils.smoothstep(m, 0.72, 0.88));
-        // Sweep progresses smoothly from -0.35 (center-front) -> +1.0 (viewer-left meld corner) in sync with sliding tiles!
-        const pushOut = MathUtils.smoothstep(m, 0.08, 0.54);
-        const pullBack = MathUtils.smoothstep(m, 0.62, 0.92);
-        meldSweep = MathUtils.lerp(-0.35, 1.0, pushOut) * (1.0 - pullBack);
-        meldShiftX = -Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.72);
-        meldNod = meldStand * 0.18 + Math.max(0, meldSweep) * 0.24;
-        meldTilt = Math.max(0, meldSweep) * 0.065;
+        meldStand = MathUtils.smoothstep(m, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(m, 0.68, state.meldDuration));
+        meldAlpha = MathUtils.smoothstep(m, 0.03, 0.12) * (1.0 - MathUtils.smoothstep(m, 0.74, 0.90));
+        // Drag/pull palm-down hand smoothly from near center (-0.48) across to her right (+1.05, viewer-left) in sync with sliding meld tiles!
+        const pushOut = MathUtils.smoothstep(m, 0.08, 0.56);
+        const pullBack = MathUtils.smoothstep(m, 0.64, 0.94);
+        meldSweep = MathUtils.lerp(-0.48, 1.05, pushOut) * (1.0 - pullBack);
+        meldShiftX = -Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.62);
+        meldNod = meldStand * 0.20 + Math.max(0, meldSweep) * 0.22;
+        meldTilt = Math.max(0, meldSweep) * 0.06;
       }
     }
 

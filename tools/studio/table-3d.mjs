@@ -349,8 +349,7 @@ export class MahjongBoard {
     this.flipping = [];
     this.meldSlides = [];
     this.meldSparks = [];
-    this.prevMeldCounts = [0, 0, 0, 0];
-    this.prevMeldTiles = [0, 0, 0, 0];
+    this.prevMeldTileIds = [new Set(), new Set(), new Set(), new Set()];
     this.sparkGeometry = new PlaneGeometry(1, 1).rotateX(-QUARTER_TURN);
     this.sparkTexture = makeSparkTexture();
     this.sparkGroup = new Group();
@@ -737,8 +736,7 @@ export class MahjongBoard {
     if (resetCast) {
       this.cast.reset();
       this.meldSlides = [];
-      this.prevMeldCounts = game2.players.map(p => p.melds.length);
-      this.prevMeldTiles = game2.players.map(p => meldPositions(p.melds, 0).tiles.length);
+      this.prevMeldTileIds = game2.players.map((p, s) => new Set(meldPositions(p.melds, s).tiles.map(t => t.tile)));
     }
     this.cast.cue(characterCue);
     // Preserve active Live2D discard & meld tile slides across intermediate UI refreshes
@@ -804,9 +802,9 @@ export class MahjongBoard {
         if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
       }
 
-      // Detect newly added meld (吃 / 碰 / 大明槓 / 暗槓 / 加槓) to slide smoothly from center -> right meld corner!
-      const newMeldAdded = !resetCast && !reducedMotion && player.melds.length > this.prevMeldCounts[seat];
-      const newKakanAdded = !resetCast && !reducedMotion && !newMeldAdded && melds.tiles.length > this.prevMeldTiles[seat];
+      // Keep existing melds fixed in their original spots; slide ONLY newly added meld tiles
+      // smoothly from the player's hand area rightward to stop at the leftmost edge of the meld stack!
+      const prevIds = this.prevMeldTileIds[seat];
       const newMeldTileMeshes = [];
       let sparkSumX = 0, sparkSumZ = 0, sparkCount = 0;
 
@@ -816,7 +814,7 @@ export class MahjongBoard {
         const existingSlide = prevSlides.find(s => s.seat === seat && s.tileId === location.tile);
         if (existingSlide) {
           this.meldSlides.push({ ...existingSlide, tile, end: tile.position.clone() });
-        } else if ((newMeldAdded && location.meldIndex === 0) || (newKakanAdded && location.isAdded)) {
+        } else if (!resetCast && !reducedMotion && !prevIds.has(location.tile)) {
           newMeldTileMeshes.push({ tile, location });
           sparkSumX += location.x;
           sparkSumZ += location.z;
@@ -826,15 +824,20 @@ export class MahjongBoard {
       if (newMeldTileMeshes.length) {
         const centerX = sparkSumX / sparkCount;
         const centerZ = sparkSumZ / sparkCount;
-        // Slide the whole newly melded group smoothly from center in front of the player -> right meld corner!
-        const slideOffsetX = -centerX * 0.92;
-        const startTime = now + 70;
+        const handCenterX = rack.length ? (rack[0].x + rack.at(-1).x) / 2 : -1.8;
+        const isSingleKakan = newMeldTileMeshes.length === 1 && newMeldTileMeshes[0].location.isAdded;
+        const slideDist = isSingleKakan
+          ? 2.4
+          : seat === 0
+            ? 3.4
+            : Math.min(4.5, Math.max(2.6, centerX - Math.min(handCenterX, centerX - 2.6)));
+        const startTime = now + 60;
         newMeldTileMeshes.forEach(({ tile, location }, idx) => {
           const end = tile.position.clone();
           const start = new Vector3(
-            end.x + slideOffsetX,
-            end.y + 0.14,
-            Math.min(HAND_Z - 0.12, end.z + 0.34)
+            end.x - slideDist,
+            end.y + (isSingleKakan ? 0.24 : 0.11),
+            Math.min(HAND_Z - 0.10, end.z + (seat === 0 ? 0.52 : 0.30))
           );
           tile.position.copy(start);
           this.meldSlides.push({
@@ -844,15 +847,14 @@ export class MahjongBoard {
             start,
             end,
             started: startTime,
-            duration: 440,
-            sparked: idx !== 0, // Trigger one golden spark burst per meld group
+            duration: 460,
+            sparked: idx !== 0, // Trigger one golden spark burst per newly melded group
             sparkX: centerX,
             sparkZ: centerZ
           });
         });
       }
-      this.prevMeldCounts[seat] = player.melds.length;
-      this.prevMeldTiles[seat] = melds.tiles.length;
+      this.prevMeldTileIds[seat] = new Set(melds.tiles.map(t => t.tile));
 
       if (player.riichi) side.add(this.riichiStick());
     });
