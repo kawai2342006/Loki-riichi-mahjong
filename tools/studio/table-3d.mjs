@@ -647,7 +647,7 @@ export class MahjongBoard {
       const scale = tile.scale.x;
       this.trip = {
         tile, order, start: start2, releaseStart: start2.clone(), end, scale, seat,
-        age: performance.now(), live2d: true, holdSec: 0.28, flySec: 0.26
+        age: performance.now(), live2d: true, holdSec: 0.44, flySec: 0.22
       };
       tile.position.copy(start2);
       tile.userData.body.rotation.x = STANDING_TILT * 0.88;
@@ -759,17 +759,19 @@ export class MahjongBoard {
               this.trip.releaseStart.copy(localTip);
             }
             const hp = d / holdSec;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.88;
-            tile.userData.body.rotation.z = 0.24 * (1 - 0.35 * hp);
-            tile.scale.setScalar(scale * (1.20 + 0.08 * hp));
+            // Smoothly tilt tile forward as her extended arm reaches toward the table surface!
+            const reachTilt = Math.max(0, (hp - 0.32) / 0.68);
+            tile.userData.body.rotation.x = STANDING_TILT * (0.90 - 0.42 * reachTilt);
+            tile.userData.body.rotation.z = 0.22 * (1 - 0.65 * reachTilt);
+            tile.scale.setScalar(scale * (1.22 + 0.06 * hp));
           } else if (d >= holdSec && d < holdSec + flySec) {
-            // Stage 2: Crisp wrist flick releases tile in a parabolic arc into the river!
+            // Stage 2: Crisp wrist snap drops tile cleanly from her extended hand onto the river!
             const t2 = Math.min(1, (d - holdSec) / flySec);
             const ease = 1 - (1 - t2) ** 2.3;
             tile.position.lerpVectors(this.trip.releaseStart, end, ease);
-            tile.position.y += Math.sin(Math.PI * t2) * 0.56;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.88 * (1 - ease);
-            tile.userData.body.rotation.z = 0.16 * (1 - ease);
+            tile.position.y += Math.sin(Math.PI * t2) * 0.32;
+            tile.userData.body.rotation.x = STANDING_TILT * 0.48 * (1 - ease);
+            tile.userData.body.rotation.z = 0.08 * (1 - ease);
             tile.scale.setScalar(scale * (1.28 - 0.28 * ease));
           } else {
             tile.position.copy(end);

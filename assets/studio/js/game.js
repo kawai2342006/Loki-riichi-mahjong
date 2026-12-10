@@ -2691,11 +2691,14 @@ const StudioWin = (() => {
   const illustratedCharacters=["櫻","琥珀","知更鳥","青葉"];
   function characterPreviewMarkup(){
     const seat=Number($("#test-seat").value);
-    const discardBtn=seat===2?'<button type="button" class="btn" data-character-motion="Discard" disabled>打牌</button>':'';
+    const live2dBtns=seat===2
+      ?'<button type="button" class="btn" data-character-motion="Discard" disabled>打牌</button>'+
+       '<button type="button" class="btn" data-character-motion="Celebrate" disabled>慶祝</button>'
+      :'';
     return '<div class="character-stage" id="character-stage" role="img" aria-label="'+illustratedCharacters[seat]+' 3D 角色" data-character-seat="'+seat+'"></div>'+
       '<div class="character-controls"><p id="character-status" role="status">載入角色模型中…</p>'+
       '<button type="button" class="btn" data-character-motion="Blink" disabled>眨眼</button>'+
-      discardBtn+
+      live2dBtns+
       '<button type="button" class="btn primary" data-character-motion="Wave" disabled>揮手</button></div>';
   }
   async function mountCharacterPreview(){
