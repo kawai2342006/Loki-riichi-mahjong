@@ -276,15 +276,15 @@ function clothArt(scoreboard = false) {
 function fitCamera(camera, width, height, { distance, pitch }) {
   const aspect = width / height;
   camera.aspect = aspect * (aspect > 2.5 ? 0.92 : 1);
-  camera.fov = 32 + Math.max(0, 2.02 - aspect) * 9;
+  camera.fov = 33.8 + Math.max(0, 2.02 - aspect) * 9;
   const overhead = Math.max(0, (pitch - 32) / 41);
   const low = Math.max(0, (32 - pitch) / 22);
   const elevation = pitch * Math.PI / 180;
-  // At a steeper angle the table occupies more height, so fit the whole
-  // tile field before applying the user's independent distance setting.
-  const radius = (21.35 + 10.6 * overhead + .6 * low) * distance / 100;
-  const lookY = .53 + .82 * low;
-  const lookZ = .34 - 1.14 * overhead;
+  // Pull the table closer to eliminate wasted bottom felt and give the opposite
+  // character generous vertical room to render larger without clipping.
+  const radius = (20.1 + 9.4 * overhead + .5 * low) * distance / 100;
+  const lookY = 1.24 + .70 * low + .36 * overhead;
+  const lookZ = -.35 - .88 * overhead;
   camera.position.set(0, lookY + radius * Math.sin(elevation), lookZ + radius * Math.cos(elevation));
   camera.lookAt(0, lookY, lookZ);
   camera.updateProjectionMatrix();
@@ -534,7 +534,7 @@ export class MahjongBoard {
     this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
       1: { x: 10.96, y: 1.05, z: 1.45 },
-      2: { x: 2.97, y: 1.72, z: -8.45 },
+      2: { x: 3.45, y: 1.92, z: -8.45 },
       3: { x: -10.96, y: 1.05, z: 1.45 }
     };
     for (const [seatText, point] of Object.entries(anchors)) {

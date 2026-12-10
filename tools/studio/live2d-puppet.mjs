@@ -11,8 +11,8 @@ export const live2dCast = {
     basePath: "./assets/studio/live2d/tsukiyo/",
     version: "20261210-v7",
     // World-space dimensions when seated at the parlor table
-    tableHeight: 6.9,
-    shoulderWorldY: 1.08,
+    tableHeight: 8.15,
+    shoulderWorldY: 1.32,
     seatZOffset: 0.14,
     // Preview stage height
     previewHeight: 3.35
@@ -672,8 +672,8 @@ export async function createLive2DPuppet(seat, options = {}) {
 
   // 3. Dedicated Full-Body Mid-Air Jumping Celebration Mesh (pose-celebrate.webp)
   // Sized so her ENTIRE airborne jumping body (from \o/ fingertips to tucked violet shoes)
-  // fits cleanly inside the camera viewport on BOTH default 32° parlor table & preview modal!
-  const celebHeight = isPreview ? height * 1.04 : height * 0.78;
+  // fits cleanly inside the camera viewport on BOTH 32°-39° parlor table & preview modal!
+  const celebHeight = isPreview ? height * 1.04 : Math.min(height * 0.72, 5.75);
   const celebWidth = celebHeight * (meta.celebratePose?.aspect ?? meta.aspect);
   const celebrateGeometry = new PlaneGeometry(celebWidth, celebHeight, 48, 64);
   const celebrateMaterial = new ShaderMaterial({
@@ -698,7 +698,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const celebrateMesh = new Mesh(celebrateGeometry, celebrateMaterial);
   celebrateMesh.name = "Live2D_Celebrate_" + cfg.id;
   // On the table, center vertically around her seated/jumping window so tucked shoes clear the revealed tiles!
-  celebrateMesh.position.y = isPreview ? celebHeight * 0.5 + 0.08 : height * 0.52;
+  celebrateMesh.position.y = isPreview ? celebHeight * 0.5 + 0.08 : height * 0.54;
   celebrateMesh.renderOrder = 3;
   celebrateMesh.visible = false;
 
@@ -1063,15 +1063,15 @@ export async function createLive2DPuppet(seat, options = {}) {
     celebrateMesh.visible = celebOpacity > 0.005;
 
     // Whole-character rig motion
-    const discardLiftY = discardStand * (isPreview ? 0.16 : 1.18);
+    const discardLiftY = discardStand * (isPreview ? 0.16 : 0.92);
     const discardLeanZ = discardPush * (isPreview ? 0.34 : 0.78);
     const discardLeanX = discardPush * (isPreview ? 0.06 : 0.10);
 
-    const meldLiftY = meldStand * (isPreview ? 0.12 : 0.92);
+    const meldLiftY = meldStand * (isPreview ? 0.12 : 0.76);
     const meldLeanZ = Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.48);
 
     const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
-    const jumpLiftY = jumpArcY * (isPreview ? 0.44 : 1.38);
+    const jumpLiftY = jumpArcY * (isPreview ? 0.44 : 1.02);
     const jumpForwardZ = celebAlpha * (isPreview ? 0.18 : 0.65);
 
     rig.position.x = meldShiftX;
