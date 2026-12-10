@@ -1,6 +1,7 @@
 import {
-  AnimationMixer, Box3, CanvasTexture, HemisphereLight, LoopOnce, Mesh, MeshBasicMaterial,
-  NeutralToneMapping, OrthographicCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer
+  AnimationMixer, Box3, BoxGeometry, CanvasTexture, Group, HemisphereLight, LoopOnce,
+  Mesh, MeshBasicMaterial, NeutralToneMapping, OrthographicCamera, PlaneGeometry, Scene,
+  Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
@@ -37,6 +38,32 @@ function floorShadow() {
   return mesh;
 }
 
+function previewPropTile() {
+  const tile = new Group();
+  const faceMat = new MeshBasicMaterial({ color: 0xfbf4e4, toneMapped: false });
+  const backMat = new MeshBasicMaterial({ color: 0xd9a84e, toneMapped: false });
+  const front = new Mesh(new BoxGeometry(0.19, 0.26, 0.08), faceMat);
+  const back = new Mesh(new BoxGeometry(0.19, 0.26, 0.045), backMat);
+  back.position.z = -0.055;
+  // Tiny red chun / dragon emblem dot on tile face for crisp readability
+  const emblem = new Mesh(new PlaneGeometry(0.08, 0.11), new MeshBasicMaterial({ color: 0xc23442, toneMapped: false }));
+  emblem.position.z = 0.042;
+  tile.add(front, back, emblem);
+  tile.visible = false;
+  tile.renderOrder = 3;
+  return {
+    node: tile,
+    dispose() {
+      front.geometry.dispose();
+      back.geometry.dispose();
+      emblem.geometry.dispose();
+      faceMat.dispose();
+      backMat.dispose();
+      emblem.material.dispose();
+    }
+  };
+}
+
 async function openLive2DPreview(host, seat, onManualMotion) {
   const cfg = live2dCast[seat];
   const puppet = await createLive2DPuppet(seat, {
@@ -71,12 +98,14 @@ async function openLive2DPreview(host, seat, onManualMotion) {
   const scene = new Scene();
   const shadow = floorShadow();
   shadow.position.set(0, 0.02, -0.2);
-  scene.add(shadow, puppet.model);
+  const propTile = previewPropTile();
+  scene.add(shadow, puppet.model, propTile.node);
 
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
   let last = performance.now();
   let nextBlink = last + 1450;
+  let propThrow = null;
 
   function play(name) {
     if (name === "Blink") {
@@ -86,6 +115,15 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     } else if (name === "Wave") {
       onManualMotion("Wave", true);
       puppet.triggerWave(() => onManualMotion("Wave", false));
+    } else if (name === "Discard") {
+      onManualMotion("Discard", true);
+      propThrow = { holdSec: 0.28, flySec: 0.30, releasePos: new Vector3() };
+      propTile.node.visible = true;
+      puppet.triggerDiscard(false, () => {
+        propTile.node.visible = false;
+        propThrow = null;
+        onManualMotion("Discard", false);
+      });
     }
   }
 
@@ -117,6 +155,30 @@ async function openLive2DPreview(host, seat, onManualMotion) {
       nextBlink = now + 2750 + Math.random() * 1950;
     }
     puppet.update(elapsed, reduced);
+    if (propThrow) {
+      const d = puppet.discardProgress();
+      if (d >= 0 && d < propThrow.holdSec) {
+        const tip = puppet.heldTileWorldPosition();
+        propTile.node.position.copy(tip);
+        propTile.node.rotation.set(0.18, 0.22, 0.24);
+        propTile.node.scale.setScalar(1.0);
+        propThrow.releasePos.copy(tip);
+        propTile.node.visible = true;
+      } else if (d >= propThrow.holdSec && d < propThrow.holdSec + propThrow.flySec) {
+        const t = Math.min(1, (d - propThrow.holdSec) / propThrow.flySec);
+        const ease = 1 - (1 - t) ** 2.2;
+        propTile.node.position.set(
+          propThrow.releasePos.x + ease * 0.55,
+          propThrow.releasePos.y - ease * 0.62 + Math.sin(Math.PI * t) * 0.36,
+          propThrow.releasePos.z + ease * 1.4
+        );
+        propTile.node.rotation.set(0.18 + ease * 1.1, 0.22 - ease * 0.22, 0.24 * (1 - ease));
+        propTile.node.scale.setScalar(1.0 + ease * 0.25);
+        propTile.node.visible = true;
+      } else {
+        propTile.node.visible = false;
+      }
+    }
     render();
     frame = requestAnimationFrame(tick);
   }
@@ -134,6 +196,7 @@ async function openLive2DPreview(host, seat, onManualMotion) {
       shadow.material.map.dispose();
       shadow.geometry.dispose();
       shadow.material.dispose();
+      propTile.dispose();
       puppet.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

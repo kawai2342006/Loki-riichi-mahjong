@@ -636,7 +636,25 @@ export class MahjongBoard {
       new Vector3()
     );
   }
-  sendToRiver(tile, seat, origin) {
+  sendToRiver(tile, seat, origin, order = null) {
+    const live2d = seat ? this.cast.isLive2D(seat) : false;
+    if (live2d) {
+      this.cast.ensureDiscard(seat);
+      const hand = this.cast.discardOrigin(seat);
+      if (!hand) return;
+      const start2 = tile.parent.worldToLocal(hand);
+      const end = tile.position.clone();
+      const scale = tile.scale.x;
+      this.trip = {
+        tile, order, start: start2, releaseStart: start2.clone(), end, scale, seat,
+        age: performance.now(), live2d: true, holdSec: 0.28, flySec: 0.26
+      };
+      tile.position.copy(start2);
+      tile.userData.body.rotation.x = STANDING_TILT * 0.88;
+      tile.userData.body.rotation.z = 0.22;
+      tile.scale.setScalar(scale * 1.24);
+      return;
+    }
     const hand = seat ? this.cast.discardOrigin(seat) : null;
     const start2 = hand ? tile.parent.worldToLocal(hand) : seat === 0 && origin ? this.screenStart(origin) :
       new Vector3(seat === 0 ? 0.8 : 3.23, 0.49, HAND_Z - 0.14);
@@ -651,6 +669,8 @@ export class MahjongBoard {
   update(game2, { discardOrder, origin, showHands, reveal, focused, characterCue, resetCast }) {
     if (resetCast) this.cast.reset();
     this.cast.cue(characterCue);
+    // Preserve an active Live2D tile-holding discard across intermediate UI refreshes
+    const prevTrip = !resetCast && this.trip?.live2d ? this.trip : null;
     this.pieces.clear();
     this.trip = null;
     this.flipping = [];
@@ -701,7 +721,10 @@ export class MahjongBoard {
         const tile = this.piece(location, true, glint);
         this.riverTiles.push({ location, tile, glint });
         side.add(tile);
-        if (location.order === discardOrder) this.sendToRiver(tile, seat, origin);
+        if (location.order === discardOrder) this.sendToRiver(tile, seat, origin, location.order);
+        else if (prevTrip && prevTrip.seat === seat && prevTrip.order === location.order) {
+          this.trip = { ...prevTrip, tile, end: tile.position.clone(), scale: tile.scale.x };
+        }
         if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
       }
       for (const location of melds.tiles) side.add(this.piece(location));
@@ -720,16 +743,50 @@ export class MahjongBoard {
     if (this.frame !== null) return;
     this.frame = requestAnimationFrame((now) => {
       this.frame = null;
+      const cast = this.cast.tick(now);
       if (this.trip) {
         this.renderer.shadowMap.needsUpdate = true;
-        const { tile, start: start2, end, scale, seat, age } = this.trip;
-        const t2 = Math.min(1, Math.max(0, (now - age) / DISCARD_DURATION));
-        const ease = 1 - (1 - t2) ** 2.35;
-        tile.position.lerpVectors(start2, end, ease);
-        tile.position.y += Math.sin(Math.PI * t2) * 0.35;
-        tile.userData.body.rotation.x = STANDING_TILT * (1 - ease);
-        if (seat === 0) tile.scale.setScalar(scale * (1 + 0.31 * (1 - ease)));
-        if (t2 === 1) this.trip = null;
+        const { tile, start: start2, end, scale, seat, age, live2d, holdSec, flySec } = this.trip;
+        if (live2d) {
+          // Lock tile phase directly to puppet's own arm clock so hand & tile NEVER desync!
+          const d = this.cast.discardProgress(seat);
+          if (d >= 0 && d < holdSec) {
+            // Stage 1: Tile stays pinched directly to her raised moving fingertips!
+            const handWorld = this.cast.discardOrigin(seat);
+            if (handWorld && tile.parent) {
+              const localTip = tile.parent.worldToLocal(handWorld);
+              tile.position.copy(localTip);
+              this.trip.releaseStart.copy(localTip);
+            }
+            const hp = d / holdSec;
+            tile.userData.body.rotation.x = STANDING_TILT * 0.88;
+            tile.userData.body.rotation.z = 0.24 * (1 - 0.35 * hp);
+            tile.scale.setScalar(scale * (1.20 + 0.08 * hp));
+          } else if (d >= holdSec && d < holdSec + flySec) {
+            // Stage 2: Crisp wrist flick releases tile in a parabolic arc into the river!
+            const t2 = Math.min(1, (d - holdSec) / flySec);
+            const ease = 1 - (1 - t2) ** 2.3;
+            tile.position.lerpVectors(this.trip.releaseStart, end, ease);
+            tile.position.y += Math.sin(Math.PI * t2) * 0.56;
+            tile.userData.body.rotation.x = STANDING_TILT * 0.88 * (1 - ease);
+            tile.userData.body.rotation.z = 0.16 * (1 - ease);
+            tile.scale.setScalar(scale * (1.28 - 0.28 * ease));
+          } else {
+            tile.position.copy(end);
+            tile.userData.body.rotation.x = 0;
+            tile.userData.body.rotation.z = 0;
+            tile.scale.setScalar(scale);
+            this.trip = null;
+          }
+        } else {
+          const t2 = Math.min(1, Math.max(0, (now - age) / DISCARD_DURATION));
+          const ease = 1 - (1 - t2) ** 2.35;
+          tile.position.lerpVectors(start2, end, ease);
+          tile.position.y += Math.sin(Math.PI * t2) * 0.35;
+          tile.userData.body.rotation.x = STANDING_TILT * (1 - ease);
+          if (seat === 0) tile.scale.setScalar(scale * (1 + 0.31 * (1 - ease)));
+          if (t2 === 1) this.trip = null;
+        }
       }
       if (this.flipping.length) {
         this.renderer.shadowMap.needsUpdate = true;
@@ -745,7 +802,6 @@ export class MahjongBoard {
         });
       }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
-      const cast = this.cast.tick(now);
       this.renderer.render(this.scene, this.camera);
       if (this.trip || this.flipping.length || cast.animating) this.paint();
       else {

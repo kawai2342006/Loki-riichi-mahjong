@@ -130,6 +130,8 @@ const live2dArmRVertex = /* glsl */ `
   uniform float uWaveArm;
   uniform float uWaveWrist;
   uniform float uReachArm;
+  uniform float uDiscardArm;
+  uniform float uDiscardFlick;
   uniform vec2 uSize;
   uniform vec4 uArmRect;   // (u0, v0, u1, v1) in full character UV
   uniform vec2 uShoulderR; // full UV
@@ -166,17 +168,21 @@ const live2dArmRVertex = /* glsl */ `
     float handW = 1.0 - smoothstep(uWristR.y - 0.035, uWristR.y + 0.035, charUv.y);
 
     // 1. Shoulder swing outward & upward (negative angle = CCW toward viewer's top-left!)
-    float shAngle = -uWaveArm * 0.72 - uReachArm * 0.24;
+    float shAngle = -uWaveArm * 0.72 - uReachArm * 0.24 - uDiscardArm * 1.12 + uDiscardFlick * 0.24;
     p = rotateAround(p, shP, shAngle * belowShoulder);
 
-    // 2. Forearm bend & lively waving around moved elbow
+    // 2. Forearm bend & lively waving / crisp discard flick around moved elbow
     vec2 elMoved = rotateAround(elP, shP, shAngle);
-    float elAngle = -uWaveArm * 0.42 - uReachArm * 0.22 + uWaveWrist * 0.24;
+    float elAngle = -uWaveArm * 0.42 - uReachArm * 0.22 - uDiscardArm * 0.62 + uDiscardFlick * 0.48 + uWaveWrist * 0.24;
     p = rotateAround(p, elMoved, elAngle * forearmW);
 
-    // 3. Cute hand/wrist flutter during Wave
+    // 3. Cute hand/wrist flutter during Wave or crisp wrist snap during Discard
     vec2 wrMoved = rotateAround(rotateAround(wrP, shP, shAngle), elMoved, elAngle);
-    p = rotateAround(p, wrMoved, uWaveWrist * 0.22 * handW);
+    p = rotateAround(p, wrMoved, (uWaveWrist * 0.22 + uDiscardFlick * 0.36) * handW);
+
+    // Proportional inward-upward grace during Discard so her tile-holding hand rises high above the table
+    p.x += (uDiscardArm * 0.065 + uDiscardFlick * 0.032) * uSize.x * forearmW;
+    p.y += (uDiscardArm * 0.048 - uDiscardFlick * 0.024) * uSize.y * forearmW;
 
     // 4. Match body breathing, bounce & idle sway so shoulder seam stays 100% locked
     float aboveWaist = smoothstep(0.24, 0.52, uShoulderR.y);
@@ -185,7 +191,7 @@ const live2dArmRVertex = /* glsl */ `
     p = rotateAround(p, waistP, uSway * upperSway);
 
     // 5. Reach forward toward the mahjong tiles in +Z
-    pos.z += (uReachArm * 0.48 + uWaveArm * 0.14) * (0.25 + 0.75 * forearmW);
+    pos.z += (uReachArm * 0.48 + uWaveArm * 0.14 + uDiscardArm * 1.18 + uDiscardFlick * 0.45) * (0.25 + 0.75 * forearmW);
     pos.xy = p;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
@@ -363,6 +369,8 @@ export async function createLive2DPuppet(seat, options = {}) {
       uWaveArm: { value: 0 },
       uWaveWrist: { value: 0 },
       uReachArm: { value: 0 },
+      uDiscardArm: { value: 0 },
+      uDiscardFlick: { value: 0 },
       uSize: { value: new Vector2(width, height) },
       uArmRect: { value: new Vector4(armR.rect.u0, armR.rect.v0, armR.rect.u1, armR.rect.v1) },
       uShoulderR: { value: new Vector2(...armR.shoulder) },
@@ -389,8 +397,13 @@ export async function createLive2DPuppet(seat, options = {}) {
     blinkDuration: 0.27,
     waveTimer: -1,
     waveDuration: 2.5,
+    discardTimer: -1,
+    discardDuration: 0.78,
+    discardHoldEnd: 0.28,
+    discardReach: false,
     onWaveDone: null,
     onBlinkDone: null,
+    onDiscardDone: null,
     cue: null,
     callWeight: 0,
     happyWeight: 0,
@@ -413,13 +426,24 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.onWaveDone = onDone ?? null;
   }
 
+  function triggerDiscard(isReach = false, onDone = null) {
+    state.discardTimer = 0;
+    state.discardReach = Boolean(isReach);
+    state.onDiscardDone = onDone ?? null;
+  }
+
   function triggerCue(kind, durationMs) {
+    if (kind === "discard" || kind === "reach") {
+      triggerDiscard(kind === "reach");
+      return;
+    }
     state.cue = { kind, elapsed: 0, duration: Math.max(0.28, (durationMs ?? 550) / 1000) };
   }
 
   function resetPose() {
     state.cue = null;
     state.waveTimer = -1;
+    state.discardTimer = -1;
   }
 
   function update(dt, reducedMotion = false) {
@@ -484,14 +508,48 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
-    // 3. Gameplay gesture cues
-    let targetCall = 0;
+    // 3. Tile-holding & throwing discard choreography (0.72s)
+    // Phase 1 (0..0.25s): lift hand pinching the mahjong tile clearly above the table
+    // Phase 2 (0.25..0.46s): crisp forward wrist flick releasing the tile onto the river
+    // Phase 3 (0.46..0.72s): smooth return to relaxed idle
+    let discardArm = 0;
+    let discardFlick = 0;
+    let discardNod = 0;
+    let discardTilt = 0;
+    let discardCall = 0;
+    if (state.discardTimer >= 0) {
+      state.discardTimer += step;
+      const dtSec = state.discardTimer;
+      if (dtSec >= state.discardDuration) {
+        state.discardTimer = -1;
+        const cb = state.onDiscardDone;
+        state.onDiscardDone = null;
+        cb?.();
+      } else {
+        const liftIn = MathUtils.smoothstep(dtSec, 0.0, 0.15);
+        const holdOut = 1.0 - MathUtils.smoothstep(dtSec, 0.48, state.discardDuration);
+        discardArm = liftIn * holdOut;
+        // Crisp wrist flick right at release (0.24s -> 0.38s peak -> 0.54s relax)
+        if (dtSec >= 0.24 && dtSec <= 0.54) {
+          const fp = (dtSec - 0.24) / 0.30;
+          discardFlick = Math.sin(fp * Math.PI);
+        }
+        discardNod = discardArm * 0.28 + discardFlick * 0.42;
+        discardTilt = discardArm * 0.055 - discardFlick * 0.04;
+        if (state.discardReach) {
+          discardCall = MathUtils.smoothstep(dtSec, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(dtSec, 0.42, 0.65));
+        }
+      }
+    }
+
+    // 4. Gameplay gesture cues
+    let targetCall = discardCall;
     let targetHappy = waveHappy;
     let targetReach = 0;
     let targetOther = 0;
-    let targetNod = 0;
+    let targetNod = discardNod;
     let targetBounce = waveBounce;
-    let cueTilt = 0;
+    let cueTilt = discardTilt;
 
     if (state.cue) {
       state.cue.elapsed += step;
@@ -568,12 +626,70 @@ export async function createLive2DPuppet(seat, options = {}) {
     ua.uWaveArm.value = waveArm;
     ua.uWaveWrist.value = waveWrist;
     ua.uReachArm.value = state.reachWeight;
+    ua.uDiscardArm.value = discardArm;
+    ua.uDiscardFlick.value = discardFlick;
+  }
+
+  function rotate2D(px, py, pivX, pivY, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const dx = px - pivX, dy = py - pivY;
+    return [pivX + dx * c - dy * s, pivY + dx * s + dy * c];
+  }
+
+  // Computes the exact real-time world position of her pinching fingertips,
+  // mirroring live2dArmRVertex math 1:1 so a held 3D mahjong tile locks cleanly to her hand.
+  function heldTileWorldPosition() {
+    const ua = armMaterial.uniforms;
+    // Exact index/thumb pinch point on arm-r.webp (pixel ~136, 982 in 864x1152 -> u=0.157, v=0.148)
+    const tipU = 0.157;
+    const tipV = 0.148;
+    let px = (tipU - 0.5) * width;
+    let py = (tipV - 0.5) * height;
+
+    const shX = (armR.shoulder[0] - 0.5) * width;
+    const shY = (armR.shoulder[1] - 0.5) * height;
+    const elX = (armR.elbow[0] - 0.5) * width;
+    const elY = (armR.elbow[1] - 0.5) * height;
+    const wrX = (armR.wrist[0] - 0.5) * width;
+    const wrY = (armR.wrist[1] - 0.5) * height;
+    const waistY = (0.34 - 0.5) * height;
+
+    const belowShoulder = 1.0 - MathUtils.smoothstep(tipV, armR.shoulder[1] - 0.03, armR.shoulder[1] + 0.025);
+    const forearmW = 1.0 - MathUtils.smoothstep(tipV, armR.elbow[1] - 0.055, armR.elbow[1] + 0.055);
+    const handW = 1.0 - MathUtils.smoothstep(tipV, armR.wrist[1] - 0.035, armR.wrist[1] + 0.035);
+
+    const uWaveArm = ua.uWaveArm.value;
+    const uWaveWrist = ua.uWaveWrist.value;
+    const uReachArm = ua.uReachArm.value;
+    const uDiscardArm = ua.uDiscardArm.value;
+    const uDiscardFlick = ua.uDiscardFlick.value;
+
+    const shAngle = -uWaveArm * 0.72 - uReachArm * 0.24 - uDiscardArm * 1.12 + uDiscardFlick * 0.24;
+    [px, py] = rotate2D(px, py, shX, shY, shAngle * belowShoulder);
+
+    const [elMX, elMY] = rotate2D(elX, elY, shX, shY, shAngle);
+    const elAngle = -uWaveArm * 0.42 - uReachArm * 0.22 - uDiscardArm * 0.62 + uDiscardFlick * 0.48 + uWaveWrist * 0.24;
+    [px, py] = rotate2D(px, py, elMX, elMY, elAngle * forearmW);
+
+    const [wrT1X, wrT1Y] = rotate2D(wrX, wrY, shX, shY, shAngle);
+    const [wrMX, wrMY] = rotate2D(wrT1X, wrT1Y, elMX, elMY, elAngle);
+    [px, py] = rotate2D(px, py, wrMX, wrMY, (uWaveWrist * 0.22 + uDiscardFlick * 0.36) * handW);
+
+    px += (uDiscardArm * 0.065 + uDiscardFlick * 0.032) * width * forearmW;
+    py += (uDiscardArm * 0.048 - uDiscardFlick * 0.024) * height * forearmW;
+
+    const aboveWaist = MathUtils.smoothstep(armR.shoulder[1], 0.24, 0.52);
+    py += ua.uBreath.value * aboveWaist * 0.032 + ua.uBounce.value * 0.085;
+    const upperSway = MathUtils.smoothstep(armR.shoulder[1], 0.14, 0.65);
+    [px, py] = rotate2D(px, py, 0, waistY, ua.uSway.value * upperSway);
+
+    // Sit cleanly in front of her pinching fingers (+0.20 in Z)
+    const pz = 0.14 + (uReachArm * 0.48 + uWaveArm * 0.14 + uDiscardArm * 1.18 + uDiscardFlick * 0.45) * (0.25 + 0.75 * forearmW) + 0.20;
+    return group.localToWorld(new Vector3(px, py + height * 0.5, pz));
   }
 
   function handWorldPosition() {
-    const localX = (meta.armR.wrist[0] - 0.5) * width;
-    const localY = meta.armR.wrist[1] * height + 0.55;
-    return group.localToWorld(new Vector3(localX, localY, 0.85));
+    return heldTileWorldPosition();
   }
 
   function dispose() {
@@ -598,11 +714,15 @@ export async function createLive2DPuppet(seat, options = {}) {
     shoulderLocalY: meta.pivots.shoulderR[1] * height,
     triggerBlink,
     triggerWave,
+    triggerDiscard,
     triggerCue,
     resetPose,
     update,
     handWorldPosition,
-    isBusy: () => state.blinkTimer >= 0 || state.waveTimer >= 0 || state.cue !== null,
+    heldTileWorldPosition,
+    discardProgress: () => state.discardTimer >= 0 ? state.discardTimer : -1,
+    isDiscarding: () => state.discardTimer >= 0,
+    isBusy: () => state.blinkTimer >= 0 || state.waveTimer >= 0 || state.discardTimer >= 0 || state.cue !== null,
     dispose
   };
 }
