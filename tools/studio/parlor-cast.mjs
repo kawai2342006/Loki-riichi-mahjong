@@ -174,10 +174,30 @@ export class ParlorCast {
     }
   }
 
+  isLive2D(seat) {
+    return this.actors.get(seat)?.kind === "live2d";
+  }
+
+  discardProgress(seat) {
+    const actor = this.actors.get(seat);
+    return actor?.kind === "live2d" ? actor.puppet.discardProgress() : -1;
+  }
+
+  ensureDiscard(seat) {
+    const actor = this.actors.get(seat);
+    if (actor?.kind !== "live2d" || this.animations.matches) return false;
+    const prog = actor.puppet.discardProgress();
+    // Start discard animation unless it was just triggered in this same frame/cue
+    if (prog < 0 || prog > 0.12) {
+      actor.puppet.triggerDiscard(false);
+    }
+    return true;
+  }
+
   discardOrigin(seat) {
     const actor = this.actors.get(seat);
     if (!actor) return null;
-    if (actor.kind === "live2d") return actor.puppet.handWorldPosition();
+    if (actor.kind === "live2d") return actor.puppet.heldTileWorldPosition();
     return actor.model.localToWorld(new Vector3(.36, actor.right.shoulder.position.y - .19, .69));
   }
 
