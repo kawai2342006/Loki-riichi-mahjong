@@ -9,15 +9,18 @@ export const live2dCast = {
   1: {
     id: "kohaku",
     basePath: "./assets/studio/live2d/kohaku/",
-    version: "20261211-v2",
-    hasPoseSprites: false,
+    version: "20261211-v3",
+    hasPoseSprites: true,
+    hasWavePose: true,
+    hasArmLayers: false,
     hairStyle: "twintails",
-    // Right-side seat: seated cleanly behind her standing wall inside her emerald-gold chair, angled toward camera/table!
-    tableHeight: 7.45,
-    shoulderWorldY: 1.26,
-    seatXOffset: 0.44,
-    seatZOffset: 0.12,
-    tableYaw: -0.46,
+    // Right-side seat: seated cleanly behind her standing wall inside her emerald-gold chair,
+    // gazing 45° left directly across the mahjong table center!
+    tableHeight: 7.55,
+    shoulderWorldY: 1.38,
+    seatXOffset: 0.42,
+    seatZOffset: 0.20,
+    tableYaw: -0.44,
     previewHeight: 3.35
   },
   2: {
@@ -25,6 +28,8 @@ export const live2dCast = {
     basePath: "./assets/studio/live2d/tsukiyo/",
     version: "20261210-v7",
     hasPoseSprites: true,
+    hasWavePose: false,
+    hasArmLayers: true,
     hairStyle: "flowing",
     // World-space dimensions when seated at the parlor table
     tableHeight: 8.15,
@@ -162,8 +167,8 @@ const live2dDiscardVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * 0.22;
 
-    // Right foreshortened arm + hand push zone (tight ellipse covering viewer-left extended arm/hand)
-    vec2 dHand = (uv - vec2(0.26, 0.36)) / vec2(0.145, 0.195);
+    // Right foreshortened arm + hand push zone (centered automatically on each character's uHandTip!)
+    vec2 dHand = (uv - (uHandTip + vec2(0.025, 0.045))) / vec2(0.155, 0.195);
     float handMask = 1.0 - smoothstep(0.55, 1.15, length(dHand));
     // Stronger forward extension right at the wrist/hand/fingers
     vec2 dTip = (uv - uHandTip) / vec2(0.12, 0.13);
@@ -275,6 +280,70 @@ const live2dMeldVertex = /* glsl */ `
     float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
     p.y += uHaloFloat * 0.045 * haloZone;
     pos.z -= 0.06 * haloZone;
+
+    pos.xy = p;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+// Dedicated vertex shader for a studio-drawn playful Wave Pose (pose-wave.webp)
+// Gently waves the raised open hand around its wrist pivot with zero sleeve distortion!
+const live2dWaveVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uBreath;
+  uniform float uBounce;
+  uniform float uHeadTilt;
+  uniform float uHairSway;
+  uniform float uWaveAngle;  // Oscillating wrist/hand wave angle
+  uniform vec2 uSize;
+  uniform vec2 uNeck;
+  uniform vec2 uWavePivot;
+  uniform float uTwinTails;
+
+  varying vec2 vUv;
+
+  vec2 rotateAround(vec2 p, vec2 pivot, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 d = p - pivot;
+    return pivot + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+  }
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    vec2 p = pos.xy;
+
+    vec2 neckP = (uNeck - 0.5) * uSize;
+    vec2 waveP = (uWavePivot - 0.5) * uSize;
+    float centerDist = abs(uv.x - 0.5);
+
+    float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
+    pos.z += bodyRelief * 0.22;
+
+    // Raised waving open hand & upper forearm zone (viewer-left, around & above wrist pivot)
+    float handZone = (1.0 - smoothstep(0.24, 0.31, uv.x))
+                   * smoothstep(uWavePivot.y - 0.04, uWavePivot.y + 0.04, uv.y)
+                   * (1.0 - smoothstep(0.72, 0.80, uv.y));
+    p = rotateAround(p, waveP, uWaveAngle * handZone);
+    pos.z += 0.12 * handZone;
+
+    // Breathing & joyful bounce
+    float aboveWaist = smoothstep(0.24, 0.52, uv.y);
+    p.y += uBreath * aboveWaist * 0.032 + uBounce * 0.085;
+
+    // Head tilt
+    float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
+    float headCore = headMask * (1.0 - smoothstep(0.19, 0.34, centerDist) * (1.0 - smoothstep(0.62, 0.78, uv.y)));
+    p = rotateAround(p, neckP, uHeadTilt * headCore);
+
+    // Bouncy twin-tails / hair sway (masked out of waving hand!)
+    float twinZone = smoothstep(0.16, 0.27, centerDist)
+                   * smoothstep(0.42, 0.56, uv.y)
+                   * (1.0 - smoothstep(0.84, 0.92, uv.y))
+                   * (1.0 - handZone);
+    float wavePhase = sin(uTime * 2.1 - uv.y * 5.2 + sign(uv.x - 0.5) * 0.7);
+    p.x += (uHairSway * 0.10 + wavePhase * 0.026) * twinZone * mix(0.8, 1.3, uTwinTails);
 
     pos.xy = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
@@ -547,15 +616,21 @@ export async function createLive2DPuppet(seat, options = {}) {
   const meta = await metaRes.json();
 
   const hasPoses = cfg.hasPoseSprites !== false && meta.hasPoseSprites !== false;
+  const hasWavePose = Boolean(cfg.hasWavePose && meta.hasWavePose);
+  const hasArmLayers = cfg.hasArmLayers !== false && Boolean(meta.armR && meta.armL);
   const loader = new TextureLoader();
-  const coreLoads = [
+  const baseLoads = [
     loadTexture(loader, cfg.basePath + "base.webp" + query),
     loadTexture(loader, cfg.basePath + "face-blink.webp" + query),
     loadTexture(loader, cfg.basePath + "face-call.webp" + query),
-    loadTexture(loader, cfg.basePath + "face-happy.webp" + query),
-    loadTexture(loader, cfg.basePath + "arm-r.webp" + query),
-    loadTexture(loader, cfg.basePath + "arm-l.webp" + query)
+    loadTexture(loader, cfg.basePath + "face-happy.webp" + query)
   ];
+  const armLoads = hasArmLayers
+    ? [
+        loadTexture(loader, cfg.basePath + "arm-r.webp" + query),
+        loadTexture(loader, cfg.basePath + "arm-l.webp" + query)
+      ]
+    : [];
   const poseLoads = hasPoses
     ? [
         loadTexture(loader, cfg.basePath + "pose-discard.webp" + query),
@@ -563,11 +638,21 @@ export async function createLive2DPuppet(seat, options = {}) {
         loadTexture(loader, cfg.basePath + "pose-celebrate.webp" + query)
       ]
     : [];
-  const loaded = await Promise.all([...coreLoads, ...poseLoads]);
-  const [baseMap, blinkMap, callMap, happyMap, armRMap, armLMap] = loaded;
-  const discardMap = hasPoses ? loaded[6] : null;
-  const meldMap = hasPoses ? loaded[7] : null;
-  const celebrateMap = hasPoses ? loaded[8] : null;
+  const waveLoads = hasWavePose
+    ? [loadTexture(loader, cfg.basePath + "pose-wave.webp" + query)]
+    : [];
+  const loaded = await Promise.all([...baseLoads, ...armLoads, ...poseLoads, ...waveLoads]);
+  let cursor = 0;
+  const baseMap = loaded[cursor++];
+  const blinkMap = loaded[cursor++];
+  const callMap = loaded[cursor++];
+  const happyMap = loaded[cursor++];
+  const armRMap = hasArmLayers ? loaded[cursor++] : null;
+  const armLMap = hasArmLayers ? loaded[cursor++] : null;
+  const discardMap = hasPoses ? loaded[cursor++] : null;
+  const meldMap = hasPoses ? loaded[cursor++] : null;
+  const celebrateMap = hasPoses ? loaded[cursor++] : null;
+  const waveMap = hasWavePose ? loaded[cursor++] : null;
 
   const height = options.height ?? cfg.tableHeight;
   const width = height * meta.aspect;
@@ -617,13 +702,14 @@ export async function createLive2DPuppet(seat, options = {}) {
   bodyMesh.position.y = height * 0.5;
   bodyMesh.renderOrder = 1;
 
-  const armR = makeArmLayer("Live2D_ArmR_" + cfg.id, -1.0, armRMap, meta.armR, width, height, tintColor, bottomFade, 2);
-  const armL = makeArmLayer("Live2D_ArmL_" + cfg.id, +1.0, armLMap, meta.armL, width, height, tintColor, bottomFade, 2);
+  const armR = hasArmLayers ? makeArmLayer("Live2D_ArmR_" + cfg.id, -1.0, armRMap, meta.armR, width, height, tintColor, bottomFade, 2) : null;
+  const armL = hasArmLayers ? makeArmLayer("Live2D_ArmL_" + cfg.id, +1.0, armLMap, meta.armL, width, height, tintColor, bottomFade, 2) : null;
 
   // 2. Optional Dedicated Pose Meshes (when character provides studio-drawn pose sprites)
   const handTip = meta.discardPose?.handTip ?? meta.armR?.handTip ?? [0.252, 0.284];
   let discardGeometry = null, discardMaterial = null, discardMesh = null;
   let meldGeometry = null, meldMaterial = null, meldMesh = null;
+  let waveGeometry = null, waveMaterial = null, waveMesh = null;
   let celebrateGeometry = null, celebrateMaterial = null, celebrateMesh = null;
 
   if (hasPoses) {
@@ -736,11 +822,55 @@ export async function createLive2DPuppet(seat, options = {}) {
     celebrateMesh.visible = false;
   }
 
+  if (hasWavePose) {
+    const wavePivot = meta.wavePose?.handPivot ?? [0.21, 0.57];
+    waveGeometry = new PlaneGeometry(width, height, 64, 84);
+    waveMaterial = new ShaderMaterial({
+      name: "Live2D Wave · " + cfg.id,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      toneMapped: false,
+      vertexShader: live2dWaveVertex,
+      fragmentShader: live2dFragment,
+      uniforms: {
+        uBaseMap: { value: waveMap },
+        uBlinkMap: { value: blinkMap },
+        uCallMap: { value: callMap },
+        uHappyMap: { value: happyMap },
+        uFaceRect: { value: faceRectVec },
+        uTime: { value: 0 },
+        uBreath: { value: 0 },
+        uBounce: { value: 0 },
+        uHeadTilt: { value: 0 },
+        uHairSway: { value: 0 },
+        uWaveAngle: { value: 0 },
+        uBlink: { value: 0 },
+        uCall: { value: 0 },
+        uHappy: { value: 0 },
+        uSize: { value: new Vector2(width, height) },
+        uNeck: { value: new Vector2(...meta.pivots.neck) },
+        uWavePivot: { value: new Vector2(...wavePivot) },
+        uTwinTails: { value: cfg.hairStyle === "twintails" ? 1.0 : 0.0 },
+        uTint: { value: tintColor },
+        uBottomFade: { value: bottomFade },
+        uOpacity: { value: 0.0 }
+      }
+    });
+    waveMesh = new Mesh(waveGeometry, waveMaterial);
+    waveMesh.name = "Live2D_Wave_" + cfg.id;
+    waveMesh.position.y = height * 0.5;
+    waveMesh.renderOrder = 2;
+    waveMesh.visible = false;
+  }
+
   // Inner rig group handles whole-character posture (slight stand-up lean on discard/meld, joyful hops on win!)
   const rig = new Group();
   rig.name = "Live2DRig_" + cfg.id;
-  rig.add(bodyMesh, armR.mesh, armL.mesh);
+  rig.add(bodyMesh);
+  if (armR && armL) rig.add(armR.mesh, armL.mesh);
   if (hasPoses) rig.add(discardMesh, meldMesh, celebrateMesh);
+  if (hasWavePose) rig.add(waveMesh);
 
   const group = new Group();
   group.name = "Live2DRoot_" + cfg.id;
@@ -861,9 +991,10 @@ export async function createLive2DPuppet(seat, options = {}) {
     const u = bodyMaterial.uniforms;
     const ud = discardMaterial?.uniforms ?? null;
     const um = meldMaterial?.uniforms ?? null;
+    const uw = waveMaterial?.uniforms ?? null;
     const uc = celebrateMaterial?.uniforms ?? null;
-    const ur = armR.material.uniforms;
-    const ul = armL.material.uniforms;
+    const ur = armR?.material.uniforms ?? null;
+    const ul = armL?.material.uniforms ?? null;
 
     if (!reducedMotion) state.time += step;
     const t = state.time;
@@ -1083,16 +1214,19 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     const effectiveBlink = blinkVal * (1.0 - state.happyWeight);
 
-    // Layer crossfade opacities (Seated / Discard / Meld / Celebrate)
-    const activePose = hasPoses ? Math.max(discardAlpha, meldAlpha) : 0;
-    const seatedOpacity = hasPoses ? Math.max(0, (1.0 - activePose) * (1.0 - celebAlpha)) : 1.0;
+    // Layer crossfade opacities (Seated / Wave / Discard / Meld / Celebrate)
+    const waveAlpha = hasWavePose ? MathUtils.smoothstep(waveArm, 0.05, 0.28) : 0;
+    const activePose = Math.max(hasPoses ? Math.max(discardAlpha, meldAlpha) : 0, waveAlpha);
+    const seatedOpacity = Math.max(0, (1.0 - activePose) * (1.0 - (hasPoses ? celebAlpha : 0)));
+    const waveOpacity = hasWavePose ? waveAlpha * (1.0 - celebAlpha) * (1.0 - discardAlpha) * (1.0 - meldAlpha) : 0;
     const discardOpacity = hasPoses ? discardAlpha * (1.0 - celebAlpha) * (1.0 - meldAlpha) : 0;
     const meldOpacity = hasPoses ? meldAlpha * (1.0 - celebAlpha) : 0;
     const celebOpacity = hasPoses ? celebAlpha : 0;
 
     bodyMesh.visible = seatedOpacity > 0.005;
-    armR.mesh.visible = seatedOpacity > 0.005;
-    armL.mesh.visible = seatedOpacity > 0.005;
+    if (armR) armR.mesh.visible = seatedOpacity > 0.005;
+    if (armL) armL.mesh.visible = seatedOpacity > 0.005;
+    if (waveMesh) waveMesh.visible = waveOpacity > 0.005;
     if (discardMesh) discardMesh.visible = discardOpacity > 0.005;
     if (meldMesh) meldMesh.visible = meldOpacity > 0.005;
     if (celebrateMesh) celebrateMesh.visible = celebOpacity > 0.005;
@@ -1129,32 +1263,48 @@ export async function createLive2DPuppet(seat, options = {}) {
     u.uHappy.value = state.happyWeight;
     u.uOpacity.value = seatedOpacity;
 
-    // Update Seated Arm Layers (Wave & Call + procedural Discard / Meld / Celebrate when !hasPoses!)
-    const procDiscardR = hasPoses ? 0 : discardStand;
-    const procDiscardPush = hasPoses ? 0 : discardPush;
-    const procMeldSweep = hasPoses ? 0 : Math.max(0, meldSweep);
-    const procCheer = hasPoses ? 0 : celebAlpha;
-    const procCheerWave = hasPoses ? 0 : cheerWave;
+    // Update Seated Arm Layers (only for characters with split independent arm textures)
+    if (ur && ul) {
+      const procDiscardR = hasPoses ? 0 : discardStand;
+      const procDiscardPush = hasPoses ? 0 : discardPush;
+      const procMeldSweep = hasPoses ? 0 : Math.max(0, meldSweep);
+      const procCheer = hasPoses ? 0 : celebAlpha;
+      const procCheerWave = hasPoses ? 0 : cheerWave;
 
-    ur.uBreath.value = breath;
-    ur.uSway.value = idleSway;
-    ur.uBounce.value = state.bounceWeight;
-    ur.uShoulderRoll.value = waveArm * 0.72 + state.reachWeight * 0.22 + procDiscardR * 0.62 + procMeldSweep * 0.54 + procCheer * (1.28 + procCheerWave * 0.14);
-    ur.uElbowRoll.value = waveArm * 0.42 + state.reachWeight * 0.18 + procDiscardPush * 0.34 + procMeldSweep * 0.26 + procCheer * 0.22;
-    ur.uWristRoll.value = waveWrist * 0.24 - procDiscardPush * 0.28 + procCheerWave * 0.22;
-    ur.uForwardPitch.value = state.reachWeight * 0.48 + procDiscardPush * 0.92 + procMeldSweep * 0.68;
-    ur.uForwardPush.value = state.reachWeight * 0.05 + waveArm * 0.02 + procDiscardPush * 0.22 + procMeldSweep * 0.14;
-    ur.uOpacity.value = seatedOpacity;
+      ur.uBreath.value = breath;
+      ur.uSway.value = idleSway;
+      ur.uBounce.value = state.bounceWeight;
+      ur.uShoulderRoll.value = waveArm * 0.72 + state.reachWeight * 0.22 + procDiscardR * 0.62 + procMeldSweep * 0.54 + procCheer * (1.28 + procCheerWave * 0.14);
+      ur.uElbowRoll.value = waveArm * 0.42 + state.reachWeight * 0.18 + procDiscardPush * 0.34 + procMeldSweep * 0.26 + procCheer * 0.22;
+      ur.uWristRoll.value = waveWrist * 0.24 - procDiscardPush * 0.28 + procCheerWave * 0.22;
+      ur.uForwardPitch.value = state.reachWeight * 0.48 + procDiscardPush * 0.92 + procMeldSweep * 0.68;
+      ur.uForwardPush.value = state.reachWeight * 0.05 + waveArm * 0.02 + procDiscardPush * 0.22 + procMeldSweep * 0.14;
+      ur.uOpacity.value = seatedOpacity;
 
-    ul.uBreath.value = breath;
-    ul.uSway.value = idleSway;
-    ul.uBounce.value = state.bounceWeight;
-    ul.uShoulderRoll.value = state.otherWeight * 0.24 + procCheer * (1.28 - procCheerWave * 0.14);
-    ul.uElbowRoll.value = state.otherWeight * 0.20 + procCheer * 0.22;
-    ul.uWristRoll.value = -procCheerWave * 0.22;
-    ul.uForwardPitch.value = state.otherWeight * 0.50;
-    ul.uForwardPush.value = state.otherWeight * 0.05;
-    ul.uOpacity.value = seatedOpacity;
+      ul.uBreath.value = breath;
+      ul.uSway.value = idleSway;
+      ul.uBounce.value = state.bounceWeight;
+      ul.uShoulderRoll.value = state.otherWeight * 0.24 + procCheer * (1.28 - procCheerWave * 0.14);
+      ul.uElbowRoll.value = state.otherWeight * 0.20 + procCheer * 0.22;
+      ul.uWristRoll.value = -procCheerWave * 0.22;
+      ul.uForwardPitch.value = state.otherWeight * 0.50;
+      ul.uForwardPush.value = state.otherWeight * 0.05;
+      ul.uOpacity.value = seatedOpacity;
+    }
+
+    // Update Dedicated Studio-Drawn Wave Pose Uniforms
+    if (uw) {
+      uw.uTime.value = t;
+      uw.uBreath.value = breath;
+      uw.uBounce.value = state.bounceWeight;
+      uw.uHeadTilt.value = headTilt;
+      uw.uHairSway.value = state.hairPos + idleSway * 2.5;
+      uw.uWaveAngle.value = waveWrist * 0.16;
+      uw.uBlink.value = effectiveBlink;
+      uw.uCall.value = 0;
+      uw.uHappy.value = 0; // pose-wave.webp already has her sparkling happy open-eyed smile drawn in!
+      uw.uOpacity.value = waveOpacity;
+    }
 
     // Update Dedicated Pose Uniforms (only when pose meshes exist)
     if (ud) {
@@ -1244,20 +1394,23 @@ export async function createLive2DPuppet(seat, options = {}) {
     discardMaterial?.dispose();
     meldGeometry?.dispose();
     meldMaterial?.dispose();
+    waveGeometry?.dispose();
+    waveMaterial?.dispose();
     celebrateGeometry?.dispose();
     celebrateMaterial?.dispose();
-    armR.geometry.dispose();
-    armR.material.dispose();
-    armL.geometry.dispose();
-    armL.material.dispose();
+    armR?.geometry.dispose();
+    armR?.material.dispose();
+    armL?.geometry.dispose();
+    armL?.material.dispose();
     baseMap.dispose();
     blinkMap.dispose();
     callMap.dispose();
     happyMap.dispose();
-    armRMap.dispose();
-    armLMap.dispose();
+    armRMap?.dispose();
+    armLMap?.dispose();
     discardMap?.dispose();
     meldMap?.dispose();
+    waveMap?.dispose();
     celebrateMap?.dispose();
   }
 
