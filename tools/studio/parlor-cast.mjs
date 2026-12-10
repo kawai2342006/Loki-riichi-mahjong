@@ -2,6 +2,7 @@ import { AnimationMixer, LoopOnce, MathUtils, Quaternion, Vector3 } from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { parlorSeatAngles, parlorSeatPositions } from "./parlor-room.mjs";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
+import { createLive2DPuppet, hasLive2DSeat } from "./live2d-puppet.mjs";
 
 const castFiles = [null, "kohaku", "tsukiyo", "aoba"];
 const gestures = {
@@ -80,6 +81,10 @@ function poseActor(actor, amt, gesture, glance = 0) {
 
 function release(actor) {
   if (!actor) return;
+  if (actor.kind === "live2d") {
+    actor.puppet?.dispose();
+    return;
+  }
   actor.mixer?.stopAllAction();
   actor.mixer?.uncacheRoot(actor.model);
   actor.model.removeFromParent();
@@ -91,6 +96,23 @@ function release(actor) {
   });
   for (const asset of geometry) asset.dispose();
   for (const asset of materials) asset.dispose();
+}
+
+function makeLive2DActor(puppet, seat) {
+  const [x, , z] = parlorSeatPositions[seat];
+  const cfg = puppet.config;
+  puppet.model.position.set(x, cfg.shoulderWorldY - puppet.shoulderLocalY, z + (cfg.seatZOffset ?? 0));
+  puppet.model.rotation.y = parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0);
+  // Subtle backward tilt so she stays naturally readable even at steeper camera pitch
+  puppet.model.rotation.x = -0.06;
+  const now = performance.now();
+  return {
+    kind: "live2d",
+    model: puppet.model,
+    puppet,
+    last: now,
+    nextBlink: now + 2200 + seat * 740
+  };
 }
 
 export class ParlorCast {
@@ -107,14 +129,26 @@ export class ParlorCast {
 
   async load(loader, seat) {
     try {
-      const gltf = await loader.loadAsync(avatarUrl(seat));
-      if (this.disposed) {
-        release({ model:gltf.scene });
-        return;
-      }
       let actor;
-      try { actor = makeActor(gltf, seat); }
-      catch (error) { release({ model:gltf.scene }); throw error; }
+      if (hasLive2DSeat(seat)) {
+        const puppet = await createLive2DPuppet(seat, {
+          tint: 0xfff7f0,
+          bottomFade: 1.0
+        });
+        if (this.disposed) {
+          puppet.dispose();
+          return;
+        }
+        actor = makeLive2DActor(puppet, seat);
+      } else {
+        const gltf = await loader.loadAsync(avatarUrl(seat));
+        if (this.disposed) {
+          release({ model:gltf.scene });
+          return;
+        }
+        try { actor = makeActor(gltf, seat); }
+        catch (error) { release({ model:gltf.scene }); throw error; }
+      }
       this.actors.set(seat, actor);
       this.scene.add(actor.model);
       this.labels[seat].setAttribute("data-character-model", "");
@@ -131,22 +165,38 @@ export class ParlorCast {
     const seats = event.winners ?? [event.i];
     for (const seat of seats) {
       const actor = this.actors.get(seat);
-      if (actor) actor.cue = { gesture, started:now, kind:event.kind };
+      if (!actor) continue;
+      if (actor.kind === "live2d") {
+        actor.puppet.triggerCue(event.kind, gesture.time * 1.35);
+      } else {
+        actor.cue = { gesture, started:now, kind:event.kind };
+      }
     }
   }
 
   discardOrigin(seat) {
     const actor = this.actors.get(seat);
     if (!actor) return null;
+    if (actor.kind === "live2d") return actor.puppet.handWorldPosition();
     return actor.model.localToWorld(new Vector3(.36, actor.right.shoulder.position.y - .19, .69));
   }
 
   tick(now) {
     let animating = false, wake = Infinity;
     for (const [seat, actor] of this.actors) {
-      const glance = seat === 1 ? .10 : seat === 3 ? -.10 : 0;
       const elapsed = Math.max(0, now - actor.last) / 1000;
       actor.last = now;
+      if (actor.kind === "live2d") {
+        const reduced = this.animations.matches;
+        if (!reduced && now >= actor.nextBlink) {
+          actor.puppet.triggerBlink();
+          actor.nextBlink = now + 2900 + Math.random() * 2300;
+        }
+        actor.puppet.update(elapsed, reduced);
+        if (!reduced) animating = true;
+        continue;
+      }
+      const glance = seat === 1 ? .10 : seat === 3 ? -.10 : 0;
       if (actor.cue) {
         const { gesture, started } = actor.cue;
         const progress = MathUtils.clamp((now - started) / gesture.time, 0, 1);
@@ -172,6 +222,10 @@ export class ParlorCast {
 
   reset() {
     for (const [seat, actor] of this.actors) {
+      if (actor.kind === "live2d") {
+        actor.puppet.resetPose();
+        continue;
+      }
       if (!actor.cue) continue;
       actor.cue = null;
       poseActor(actor, 0, null, seat === 1 ? .10 : seat === 3 ? -.10 : 0);
