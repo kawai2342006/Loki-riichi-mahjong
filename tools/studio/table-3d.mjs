@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
+  AdditiveBlending, CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping,
   PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderChunk,
   Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
@@ -102,7 +102,9 @@ function meldPositions(melds, seat) {
         scale: MELD_SCALE,
         turned: slot.sideways,
         faceDown: slot.hidden,
-        bonus: slot.bonus
+        bonus: slot.bonus,
+        meldIndex: index,
+        isAdded: false
       };
       left += span + gap;
       if (slot.added == null) return [position];
@@ -110,7 +112,9 @@ function meldPositions(melds, seat) {
         ...position,
         tile: slot.added,
         bonus: slot.addedBonus,
-        elevation: TILE_THICKNESS * MELD_SCALE + 0.015
+        elevation: TILE_THICKNESS * MELD_SCALE + 0.015,
+        meldIndex: index,
+        isAdded: true
       }];
     });
   });
@@ -119,6 +123,44 @@ function meldPositions(melds, seat) {
 function tablePoint(point) {
   const height = point.standing ? TILE_LENGTH : TILE_THICKNESS;
   return { x: point.x, y: FELT_HEIGHT + height * point.scale / 2 + 0.012 + (point.elevation ?? 0), z: point.z };
+}
+
+function makeSparkTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 192;
+  const ctx = c.getContext("2d");
+  const cx = 96, cy = 96;
+  // Warm golden radial aura bloom
+  const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 90);
+  glow.addColorStop(0, "rgba(255, 252, 232, 1)");
+  glow.addColorStop(0.22, "rgba(255, 224, 130, 0.92)");
+  glow.addColorStop(0.52, "rgba(255, 174, 62, 0.42)");
+  glow.addColorStop(1, "rgba(255, 150, 40, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 192, 192);
+  // Crisp anime 8-point starburst rays (inspired by Mahjong Soul meld spark!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 10; i++) {
+    ctx.rotate((Math.PI * 2) / 10);
+    const len = i % 2 === 0 ? 86 : 58;
+    const wid = i % 2 === 0 ? 9 : 5;
+    const rg = ctx.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0, "rgba(255, 255, 240, 0.95)");
+    rg.addColorStop(0.45, "rgba(255, 214, 102, 0.7)");
+    rg.addColorStop(1, "rgba(255, 180, 60, 0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(0, -wid * 0.5);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, wid * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
 }
 
 // 3D board renderer.
@@ -305,6 +347,14 @@ export class MahjongBoard {
     this.frame = null;
     this.trip = null;
     this.flipping = [];
+    this.meldSlides = [];
+    this.meldSparks = [];
+    this.prevMeldCounts = [0, 0, 0, 0];
+    this.prevMeldTiles = [0, 0, 0, 0];
+    this.sparkGeometry = new PlaneGeometry(1, 1).rotateX(-QUARTER_TURN);
+    this.sparkTexture = makeSparkTexture();
+    this.sparkGroup = new Group();
+    this.scene.add(this.sparkGroup);
     this.raycaster = new Raycaster();
     this.renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
     this.faceAnisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
@@ -666,19 +716,45 @@ export class MahjongBoard {
     tile.userData.body.rotation.x = STANDING_TILT;
     if (seat === 0) tile.scale.setScalar(scale * 1.31);
   }
+  spawnMeldSpark(seat, localX, localZ) {
+    const world = toTable(seat, { x: localX, y: FELT_HEIGHT + 0.34, z: localZ });
+    const mat = new MeshBasicMaterial({
+      map: this.sparkTexture,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+      opacity: 0.95
+    });
+    const mesh = new Mesh(this.sparkGeometry, mat);
+    mesh.position.set(world.x, world.y, world.z);
+    mesh.rotation.y = Math.random() * Math.PI;
+    mesh.renderOrder = 4;
+    this.sparkGroup.add(mesh);
+    this.meldSparks.push({ mesh, material: mat, started: performance.now(), duration: 500 });
+  }
   update(game2, { discardOrder, origin, showHands, reveal, focused, characterCue, resetCast }) {
-    if (resetCast) this.cast.reset();
+    if (resetCast) {
+      this.cast.reset();
+      this.meldSlides = [];
+      this.prevMeldCounts = game2.players.map(p => p.melds.length);
+      this.prevMeldTiles = game2.players.map(p => meldPositions(p.melds, 0).tiles.length);
+    }
     this.cast.cue(characterCue);
-    // Preserve an active Live2D tile-holding discard across intermediate UI refreshes
+    // Preserve active Live2D discard & meld tile slides across intermediate UI refreshes
     const prevTrip = !resetCast && this.trip?.live2d ? this.trip : null;
+    const prevSlides = !resetCast && this.meldSlides.length ? this.meldSlides : [];
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.pieces.clear();
     this.trip = null;
+    this.meldSlides = [];
     this.flipping = [];
     this.impactPoint = null;
     this.riverTiles = [];
     this.highlightedType = undefined;
     this.hasDora = false;
     this.renderer.shadowMap.needsUpdate = true;
+    const now = performance.now();
     game2.players.forEach((player, seat) => {
       const side = new Group();
       side.rotation.y = seat * QUARTER_TURN;
@@ -727,7 +803,57 @@ export class MahjongBoard {
         }
         if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
       }
-      for (const location of melds.tiles) side.add(this.piece(location));
+
+      // Detect newly added meld (吃 / 碰 / 大明槓 / 暗槓 / 加槓) to slide smoothly from center -> right meld corner!
+      const newMeldAdded = !resetCast && !reducedMotion && player.melds.length > this.prevMeldCounts[seat];
+      const newKakanAdded = !resetCast && !reducedMotion && !newMeldAdded && melds.tiles.length > this.prevMeldTiles[seat];
+      const newMeldTileMeshes = [];
+      let sparkSumX = 0, sparkSumZ = 0, sparkCount = 0;
+
+      for (const location of melds.tiles) {
+        const tile = this.piece(location);
+        side.add(tile);
+        const existingSlide = prevSlides.find(s => s.seat === seat && s.tileId === location.tile);
+        if (existingSlide) {
+          this.meldSlides.push({ ...existingSlide, tile, end: tile.position.clone() });
+        } else if ((newMeldAdded && location.meldIndex === 0) || (newKakanAdded && location.isAdded)) {
+          newMeldTileMeshes.push({ tile, location });
+          sparkSumX += location.x;
+          sparkSumZ += location.z;
+          sparkCount++;
+        }
+      }
+      if (newMeldTileMeshes.length) {
+        const centerX = sparkSumX / sparkCount;
+        const centerZ = sparkSumZ / sparkCount;
+        // Slide the whole newly melded group smoothly from center in front of the player -> right meld corner!
+        const slideOffsetX = -centerX * 0.92;
+        const startTime = now + 70;
+        newMeldTileMeshes.forEach(({ tile, location }, idx) => {
+          const end = tile.position.clone();
+          const start = new Vector3(
+            end.x + slideOffsetX,
+            end.y + 0.14,
+            Math.min(HAND_Z - 0.12, end.z + 0.34)
+          );
+          tile.position.copy(start);
+          this.meldSlides.push({
+            seat,
+            tileId: location.tile,
+            tile,
+            start,
+            end,
+            started: startTime,
+            duration: 440,
+            sparked: idx !== 0, // Trigger one golden spark burst per meld group
+            sparkX: centerX,
+            sparkZ: centerZ
+          });
+        });
+      }
+      this.prevMeldCounts[seat] = player.melds.length;
+      this.prevMeldTiles[seat] = melds.tiles.length;
+
       if (player.riichi) side.add(this.riichiStick());
     });
     this.placeEffects();
@@ -803,9 +929,42 @@ export class MahjongBoard {
           return t < 1;
         });
       }
+      if (this.meldSlides.length) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.meldSlides = this.meldSlides.filter(slide => {
+          const t = Math.min(1, Math.max(0, (now - slide.started) / slide.duration));
+          const ease = 1 - (1 - t) ** 2.6;
+          slide.tile.position.lerpVectors(slide.start, slide.end, ease);
+          slide.tile.position.y = slide.end.y + (1 - ease) * 0.12 + Math.sin(Math.PI * t) * 0.08;
+          if (!slide.sparked && t >= 0.72) {
+            slide.sparked = true;
+            this.spawnMeldSpark(slide.seat, slide.sparkX, slide.sparkZ);
+          }
+          if (t >= 1) {
+            slide.tile.position.copy(slide.end);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (this.meldSparks.length) {
+        this.meldSparks = this.meldSparks.filter(spark => {
+          const t = Math.min(1, Math.max(0, (now - spark.started) / spark.duration));
+          const scale = 0.55 + Math.sin(Math.min(1, t * 1.45) * Math.PI * 0.5) * 2.45;
+          spark.mesh.scale.setScalar(scale);
+          spark.mesh.rotation.y += 0.03;
+          spark.material.opacity = t < 0.22 ? t / 0.22 : Math.max(0, 1 - (t - 0.22) / 0.78);
+          if (t >= 1) {
+            spark.mesh.removeFromParent();
+            spark.material.dispose();
+            return false;
+          }
+          return true;
+        });
+      }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
       this.renderer.render(this.scene, this.camera);
-      if (this.trip || this.flipping.length || cast.animating) this.paint();
+      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || cast.animating) this.paint();
       else {
         const delay = Math.min(this.hasDora ? nextSheen : Infinity, cast.wake);
         if (Number.isFinite(delay)) this.sheenTimer = setTimeout(() => this.paint(), delay);
@@ -821,8 +980,9 @@ export class MahjongBoard {
     this.setModels(null);
     const geometries = new Set([
       this.backGeometry, this.ivoryGeometry, this.artGeometry, this.backArtGeometry, this.highlightGeometry,
-      this.stickGeometry, this.stickMark
+      this.stickGeometry, this.stickMark, this.sparkGeometry
     ]);
+    this.sparkTexture?.dispose();
     const materials = new Set([
       this.ceramic, this.amber, this.highlight, this.edge, this.stickRed, this.sheenMaterial, this.backArt,
       ...Array.from(this.faces.values(), face => face.material)

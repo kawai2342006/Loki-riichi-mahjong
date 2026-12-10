@@ -1737,12 +1737,15 @@ const StudioWin = (() => {
   }
   function seatEffect(i,kind){
     const art=characterArt[i];
-    const call=kind!=="ron" && kind!=="tsumo";
-    const label=kind==="ron"?"和":Game.kindName(kind);
-    const cutIn=call?'<div class="seat-cut-in"><i></i>'+
-      portrait(StudioAppearance.images().avatars?.[i]?.src??art?.actions?.[kind]??art?.cutIn,"seat-cut-in-art")+'</div>':"";
-    return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'">'+cutIn+
-      '<strong data-lettering="'+label+'">'+label+'</strong></div>';
+    const isKan=kind==="daiminkan" || kind==="ankan" || kind==="kakan";
+    const label=kind==="ron"?"榮和":isKan?"槓":Game.kindName(kind);
+    const sub=isKan?'<small class="seat-word-sub">'+Game.kindName(kind)+'</small>':"";
+    const src=StudioAppearance.images().avatars?.[i]?.src??art?.actions?.[kind]??art?.cutIn;
+    const cutIn='<div class="seat-cut-in"><i></i>'+portrait(src,"seat-cut-in-art")+'</div>';
+    return '<div class="seat-effect" data-seat="'+i+'" data-kind="'+kind+'">'+
+      '<div class="seat-slash" aria-hidden="true"></div>'+
+      cutIn+
+      '<div class="seat-word"><strong data-lettering="'+label+'">'+label+'</strong>'+sub+'</div></div>';
   }
   function tsumoCutIn(i,seatName){
     const art=characterArt[i],custom=StudioAppearance.images();
@@ -2693,6 +2696,7 @@ const StudioWin = (() => {
     const seat=Number($("#test-seat").value);
     const live2dBtns=seat===2
       ?'<button type="button" class="btn" data-character-motion="Discard" disabled>打牌</button>'+
+       '<button type="button" class="btn" data-character-motion="Meld" disabled>吃碰槓</button>'+
        '<button type="button" class="btn" data-character-motion="Celebrate" disabled>慶祝</button>'
       :'';
     return '<div class="character-stage" id="character-stage" role="img" aria-label="'+illustratedCharacters[seat]+' 3D 角色" data-character-seat="'+seat+'"></div>'+

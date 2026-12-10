@@ -117,6 +117,9 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     } else if (name === "Wave") {
       onManualMotion("Wave", true);
       puppet.triggerWave(() => onManualMotion("Wave", false));
+    } else if (name === "Meld") {
+      onManualMotion("Meld", true);
+      puppet.triggerMeld(() => onManualMotion("Meld", false));
     } else if (name === "Celebrate") {
       onManualMotion("Celebrate", true);
       puppet.triggerCelebrate(2.8, () => onManualMotion("Celebrate", false));

@@ -9,7 +9,7 @@ export const live2dCast = {
   2: {
     id: "tsukiyo",
     basePath: "./assets/studio/live2d/tsukiyo/",
-    version: "20261210-v5",
+    version: "20261210-v6",
     // World-space dimensions when seated at the parlor table
     tableHeight: 6.9,
     shoulderWorldY: 1.08,
@@ -175,6 +175,81 @@ const live2dDiscardVertex = /* glsl */ `
     p.x += (uHairSway * 0.08 + wavePhase * 0.02) * outerHair;
 
     // Golden halo float
+    float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
+    p.y += uHaloFloat * 0.045 * haloZone;
+    pos.z -= 0.06 * haloZone;
+
+    pos.xy = p;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+// Dedicated vertex shader for the Right-Hand Side-Sweep Meld Push Pose (pose-meld.webp)
+// Sweeps her outstretched right arm cleanly from center-front out to her right side (viewer-left meld corner)!
+const live2dMeldVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uBreath;
+  uniform float uHeadTilt;
+  uniform float uHeadNod;
+  uniform float uHairSway;
+  uniform float uHaloFloat;
+  uniform float uSweep;      // -0.35 (near center) -> +1.0 (swept outward to right-side meld corner!)
+  uniform vec2 uSize;
+  uniform vec2 uNeck;
+  uniform float uHaloY;
+
+  varying vec2 vUv;
+
+  vec2 rotateAround(vec2 p, vec2 pivot, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 d = p - pivot;
+    return pivot + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+  }
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    vec2 p = pos.xy;
+
+    vec2 neckP = (uNeck - 0.5) * uSize;
+    float centerDist = abs(uv.x - 0.5);
+
+    // Subtle 2.5D relief
+    float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
+    pos.z += bodyRelief * 0.22;
+
+    // Right arm & open sweeping hand mask (viewer-left, x < 0.36, y in 0.24..0.64)
+    float armMask = (1.0 - smoothstep(0.24, 0.36, uv.x))
+                  * smoothstep(0.22, 0.32, uv.y)
+                  * (1.0 - smoothstep(0.60, 0.69, uv.y));
+    // Stronger sweep right at the forearm & open hand (x < 0.26)
+    float handTipMask = (1.0 - smoothstep(0.14, 0.28, uv.x)) * armMask;
+
+    // Sweep her right arm smoothly from center-front (+X inward) outward to viewer-left (-X meld corner!)
+    float sweepX = -uSweep * (0.095 * armMask + 0.065 * handTipMask) * uSize.x;
+    float sweepY = (0.028 * armMask - abs(uSweep) * 0.014 * handTipMask) * uSize.y;
+    float sweepZ = (0.28 + max(0.0, uSweep) * 0.42) * armMask;
+    p.x += sweepX;
+    p.y += sweepY;
+    pos.z += sweepZ;
+
+    // Head glances & nods enthusiastically toward her right meld corner
+    float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
+    float headCore = headMask * (1.0 - smoothstep(0.19, 0.34, centerDist) * (1.0 - smoothstep(0.62, 0.78, uv.y)));
+    vec2 pHead = rotateAround(p, neckP, uHeadTilt * headCore);
+    pHead.y -= uHeadNod * headCore * 0.10;
+    pos.z += uHeadNod * headCore * 0.18 * smoothstep(uNeck.y, 0.85, uv.y);
+    p = pHead;
+
+    // Flowing hair trails gently behind her rightward sweep
+    float outerHair = smoothstep(0.16, 0.29, centerDist)
+                    * smoothstep(0.24, 0.42, uv.y)
+                    * (1.0 - smoothstep(0.76, 0.86, uv.y))
+                    * (1.0 - armMask * 0.85);
+    float wavePhase = sin(uTime * 1.75 - uv.y * 5.2 + sign(uv.x - 0.5) * 0.7);
+    p.x += (uHairSway * 0.09 + uSweep * 0.035 * uSize.x + wavePhase * 0.022) * outerHair;
+
     float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
     p.y += uHaloFloat * 0.045 * haloZone;
     pos.z -= 0.06 * haloZone;
@@ -450,7 +525,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const meta = await metaRes.json();
 
   const loader = new TextureLoader();
-  const [baseMap, blinkMap, callMap, happyMap, armRMap, armLMap, discardMap, celebrateMap] = await Promise.all([
+  const [baseMap, blinkMap, callMap, happyMap, armRMap, armLMap, discardMap, meldMap, celebrateMap] = await Promise.all([
     loadTexture(loader, cfg.basePath + "base.webp" + query),
     loadTexture(loader, cfg.basePath + "face-blink.webp" + query),
     loadTexture(loader, cfg.basePath + "face-call.webp" + query),
@@ -458,6 +533,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     loadTexture(loader, cfg.basePath + "arm-r.webp" + query),
     loadTexture(loader, cfg.basePath + "arm-l.webp" + query),
     loadTexture(loader, cfg.basePath + "pose-discard.webp" + query),
+    loadTexture(loader, cfg.basePath + "pose-meld.webp" + query),
     loadTexture(loader, cfg.basePath + "pose-celebrate.webp" + query)
   ]);
 
@@ -554,6 +630,46 @@ export async function createLive2DPuppet(seat, options = {}) {
   discardMesh.renderOrder = 2;
   discardMesh.visible = false;
 
+  // 2b. Dedicated Right-Hand Side-Sweep Meld Push Mesh (pose-meld.webp)
+  const meldGeometry = new PlaneGeometry(width, height, 64, 84);
+  const meldMaterial = new ShaderMaterial({
+    name: "Live2D Meld · " + cfg.id,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    vertexShader: live2dMeldVertex,
+    fragmentShader: live2dFragment,
+    uniforms: {
+      uBaseMap: { value: meldMap },
+      uBlinkMap: { value: blinkMap },
+      uCallMap: { value: callMap },
+      uHappyMap: { value: happyMap },
+      uFaceRect: { value: faceRectVec },
+      uTime: { value: 0 },
+      uBreath: { value: 0 },
+      uHeadTilt: { value: 0 },
+      uHeadNod: { value: 0 },
+      uHairSway: { value: 0 },
+      uHaloFloat: { value: 0 },
+      uSweep: { value: 0 },
+      uBlink: { value: 0 },
+      uCall: { value: 0 },
+      uHappy: { value: 0 },
+      uSize: { value: new Vector2(width, height) },
+      uNeck: { value: new Vector2(...meta.pivots.neck) },
+      uHaloY: { value: meta.pivots.haloY },
+      uTint: { value: tintColor },
+      uBottomFade: { value: bottomFade },
+      uOpacity: { value: 0.0 }
+    }
+  });
+  const meldMesh = new Mesh(meldGeometry, meldMaterial);
+  meldMesh.name = "Live2D_Meld_" + cfg.id;
+  meldMesh.position.y = height * 0.5;
+  meldMesh.renderOrder = 2;
+  meldMesh.visible = false;
+
   // 3. Dedicated Full-Body Mid-Air Jumping Celebration Mesh (pose-celebrate.webp)
   // Sized so her ENTIRE airborne jumping body (from \o/ fingertips to tucked violet shoes)
   // fits cleanly inside the camera viewport on BOTH default 32° parlor table & preview modal!
@@ -586,10 +702,10 @@ export async function createLive2DPuppet(seat, options = {}) {
   celebrateMesh.renderOrder = 3;
   celebrateMesh.visible = false;
 
-  // Inner rig group handles whole-character posture (slight stand-up lean on discard, high mid-air leaps on win!)
+  // Inner rig group handles whole-character posture (slight stand-up lean on discard/meld, high mid-air leaps on win!)
   const rig = new Group();
   rig.name = "Live2DRig_" + cfg.id;
-  rig.add(bodyMesh, armR.mesh, armL.mesh, discardMesh, celebrateMesh);
+  rig.add(bodyMesh, armR.mesh, armL.mesh, discardMesh, meldMesh, celebrateMesh);
 
   const group = new Group();
   group.name = "Live2DRoot_" + cfg.id;
@@ -609,6 +725,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     discardTimer: -1,
     discardDuration: 0.92,
     discardReach: false,
+    // Right-hand meld-push choreography (吃 / 碰 / 槓: push tiles from center -> right meld corner!)
+    meldTimer: -1,
+    meldDuration: 0.96,
     // Full-body mid-air jump celebration (triggers AFTER hand flips open!)
     celebrateTimer: -1,
     celebrateDelay: 0,
@@ -616,6 +735,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     onWaveDone: null,
     onBlinkDone: null,
     onDiscardDone: null,
+    onMeldDone: null,
     onCelebrateDone: null,
     cue: null,
     callWeight: 0,
@@ -637,6 +757,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   function triggerWave(onDone) {
     state.celebrateTimer = -1;
     state.discardTimer = -1;
+    state.meldTimer = -1;
     state.waveTimer = 0;
     state.onWaveDone = onDone ?? null;
   }
@@ -644,14 +765,24 @@ export async function createLive2DPuppet(seat, options = {}) {
   function triggerDiscard(isReach = false, onDone = null) {
     state.celebrateTimer = -1;
     state.waveTimer = -1;
+    state.meldTimer = -1;
     state.discardTimer = 0;
     state.discardReach = Boolean(isReach);
     state.onDiscardDone = onDone ?? null;
   }
 
+  function triggerMeld(onDone = null) {
+    state.celebrateTimer = -1;
+    state.waveTimer = -1;
+    state.discardTimer = -1;
+    state.meldTimer = 0;
+    state.onMeldDone = onDone ?? null;
+  }
+
   function triggerCelebrate(durationSec = 2.45, onDone = null, delaySec = 0) {
     state.waveTimer = -1;
     state.discardTimer = -1;
+    state.meldTimer = -1;
     state.celebrateTimer = 0;
     state.celebrateDelay = Math.max(0, delaySec);
     state.celebrateDuration = durationSec;
@@ -661,6 +792,10 @@ export async function createLive2DPuppet(seat, options = {}) {
   function triggerCue(kind, durationMs) {
     if (kind === "discard" || kind === "reach") {
       triggerDiscard(kind === "reach");
+      return;
+    }
+    if (kind === "chi" || kind === "pon" || kind === "daiminkan" || kind === "ankan" || kind === "kakan") {
+      triggerMeld();
       return;
     }
     if (kind === "tsumo" || kind === "ron") {
@@ -681,6 +816,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.cue = null;
     state.waveTimer = -1;
     state.discardTimer = -1;
+    state.meldTimer = -1;
     state.celebrateTimer = -1;
     state.celebrateDelay = 0;
   }
@@ -689,6 +825,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     const step = Math.min(Math.max(dt, 0), 0.05);
     const u = bodyMaterial.uniforms;
     const ud = discardMaterial.uniforms;
+    const um = meldMaterial.uniforms;
     const uc = celebrateMaterial.uniforms;
     const ur = armR.material.uniforms;
     const ul = armL.material.uniforms;
@@ -770,6 +907,37 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
+    // 3b. Right-Hand Side-Sweep Meld Push Choreography (吃 / 碰 / 槓, 0.96s)
+    //   0.00..0.14s: Rise slightly & blend into pose-meld.webp with hand near center
+    //   0.10..0.54s: Sweep right arm & torso smoothly outward toward her right side (viewer-left meld corner!)
+    //   0.62..0.96s: Smoothly return back to center and settle into chair
+    let meldStand = 0;
+    let meldAlpha = 0;
+    let meldSweep = 0;
+    let meldShiftX = 0;
+    let meldNod = 0;
+    let meldTilt = 0;
+    if (state.meldTimer >= 0) {
+      state.meldTimer += step;
+      const m = state.meldTimer;
+      if (m >= state.meldDuration) {
+        state.meldTimer = -1;
+        const cb = state.onMeldDone;
+        state.onMeldDone = null;
+        cb?.();
+      } else {
+        meldStand = MathUtils.smoothstep(m, 0.0, 0.16) * (1.0 - MathUtils.smoothstep(m, 0.66, state.meldDuration));
+        meldAlpha = MathUtils.smoothstep(m, 0.03, 0.13) * (1.0 - MathUtils.smoothstep(m, 0.72, 0.88));
+        // Sweep progresses smoothly from -0.35 (center-front) -> +1.0 (viewer-left meld corner) in sync with sliding tiles!
+        const pushOut = MathUtils.smoothstep(m, 0.08, 0.54);
+        const pullBack = MathUtils.smoothstep(m, 0.62, 0.92);
+        meldSweep = MathUtils.lerp(-0.35, 1.0, pushOut) * (1.0 - pullBack);
+        meldShiftX = -Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.72);
+        meldNod = meldStand * 0.18 + Math.max(0, meldSweep) * 0.24;
+        meldTilt = Math.max(0, meldSweep) * 0.065;
+      }
+    }
+
     // 4. Full-Body Mid-Air \o/ Jumping Celebration (triggers AFTER hand flips open!)
     let preRevealSmile = 0;
     let crouchDip = 0;
@@ -829,9 +997,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     let targetHappy = Math.max(waveHappy, preRevealSmile, celebAlpha);
     let targetReach = 0;
     let targetOther = 0;
-    let targetNod = discardNod;
+    let targetNod = discardNod + meldNod;
     let targetBounce = waveBounce;
-    let cueTilt = discardTilt;
+    let cueTilt = discardTilt + meldTilt;
 
     if (state.cue) {
       state.cue.elapsed += step;
@@ -880,31 +1048,36 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     const effectiveBlink = blinkVal * (1.0 - state.happyWeight);
 
-    // Layer crossfade opacities (strictly sum to 1 across Seated / Discard / Celebrate!)
-    const seatedOpacity = Math.max(0, (1.0 - discardAlpha) * (1.0 - celebAlpha));
-    const discardOpacity = discardAlpha * (1.0 - celebAlpha);
+    // Layer crossfade opacities (Seated / Discard / Meld / Celebrate)
+    const activePose = Math.max(discardAlpha, meldAlpha);
+    const seatedOpacity = Math.max(0, (1.0 - activePose) * (1.0 - celebAlpha));
+    const discardOpacity = discardAlpha * (1.0 - celebAlpha) * (1.0 - meldAlpha);
+    const meldOpacity = meldAlpha * (1.0 - celebAlpha);
     const celebOpacity = celebAlpha;
 
     bodyMesh.visible = seatedOpacity > 0.005;
     armR.mesh.visible = seatedOpacity > 0.005;
     armL.mesh.visible = seatedOpacity > 0.005;
     discardMesh.visible = discardOpacity > 0.005;
+    meldMesh.visible = meldOpacity > 0.005;
     celebrateMesh.visible = celebOpacity > 0.005;
 
-    // Whole-character rig motion:
-    //  - Discard: rise slightly up out of seat (+1.18 table / +0.16 preview) & lean gently forward toward table!
-    //  - Celebrate: quick anticipation crouch -> high mid-air \o/ joy leaps cleanly inside camera frame!
+    // Whole-character rig motion
     const discardLiftY = discardStand * (isPreview ? 0.16 : 1.18);
     const discardLeanZ = discardPush * (isPreview ? 0.34 : 0.78);
     const discardLeanX = discardPush * (isPreview ? 0.06 : 0.10);
+
+    const meldLiftY = meldStand * (isPreview ? 0.12 : 0.92);
+    const meldLeanZ = Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.48);
 
     const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
     const jumpLiftY = jumpArcY * (isPreview ? 0.44 : 1.38);
     const jumpForwardZ = celebAlpha * (isPreview ? 0.18 : 0.65);
 
-    rig.position.y = discardLiftY + crouchY + jumpLiftY;
-    rig.position.z = discardLeanZ + jumpForwardZ;
-    rig.rotation.x = discardLeanX;
+    rig.position.x = meldShiftX;
+    rig.position.y = discardLiftY + meldLiftY + crouchY + jumpLiftY;
+    rig.position.z = discardLeanZ + meldLeanZ + jumpForwardZ;
+    rig.rotation.x = discardLeanX + meldStand * 0.05;
     rig.rotation.z = jumpTilt;
 
     // Update Seated Body Uniforms
@@ -955,6 +1128,19 @@ export async function createLive2DPuppet(seat, options = {}) {
     ud.uHappy.value = state.happyWeight;
     ud.uOpacity.value = discardOpacity;
 
+    // Update Right-Hand Meld-Push Pose Uniforms
+    um.uTime.value = t;
+    um.uBreath.value = breath;
+    um.uHeadTilt.value = headTilt;
+    um.uHeadNod.value = state.nodWeight;
+    um.uHairSway.value = state.hairPos + idleSway * 2.4;
+    um.uHaloFloat.value = haloFloat;
+    um.uSweep.value = meldSweep;
+    um.uBlink.value = effectiveBlink;
+    um.uCall.value = 0; // pose-meld.webp already has her lively open calling mouth drawn in!
+    um.uHappy.value = 0;
+    um.uOpacity.value = meldOpacity;
+
     // Update Full-Body Mid-Air Jump Celebration Uniforms
     uc.uTime.value = t;
     uc.uHopPhase.value = hopPhase;
@@ -994,6 +1180,8 @@ export async function createLive2DPuppet(seat, options = {}) {
     bodyMaterial.dispose();
     discardGeometry.dispose();
     discardMaterial.dispose();
+    meldGeometry.dispose();
+    meldMaterial.dispose();
     celebrateGeometry.dispose();
     celebrateMaterial.dispose();
     armR.geometry.dispose();
@@ -1007,6 +1195,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     armRMap.dispose();
     armLMap.dispose();
     discardMap.dispose();
+    meldMap.dispose();
     celebrateMap.dispose();
   }
 
@@ -1020,6 +1209,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     triggerBlink,
     triggerWave,
     triggerDiscard,
+    triggerMeld,
     triggerCelebrate,
     triggerCue,
     resetPose,
@@ -1028,8 +1218,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     heldTileWorldPosition,
     discardProgress: () => state.discardTimer >= 0 ? state.discardTimer : -1,
     isDiscarding: () => state.discardTimer >= 0,
+    isMelding: () => state.meldTimer >= 0,
     isCelebrating: () => state.celebrateTimer >= 0,
-    isBusy: () => state.blinkTimer >= 0 || state.waveTimer >= 0 || state.discardTimer >= 0 || state.celebrateTimer >= 0 || state.cue !== null,
+    isBusy: () => state.blinkTimer >= 0 || state.waveTimer >= 0 || state.discardTimer >= 0 || state.meldTimer >= 0 || state.celebrateTimer >= 0 || state.cue !== null,
     dispose
   };
 }
