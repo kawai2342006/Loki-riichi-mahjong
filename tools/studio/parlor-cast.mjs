@@ -101,8 +101,12 @@ function release(actor) {
 function makeLive2DActor(puppet, seat) {
   const [x, , z] = parlorSeatPositions[seat];
   const cfg = puppet.config;
-  puppet.model.position.set(x, cfg.shoulderWorldY - puppet.shoulderLocalY, z + (cfg.seatZOffset ?? 0));
-  puppet.model.rotation.y = parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0);
+  puppet.model.position.set(
+    x + (cfg.seatXOffset ?? 0),
+    cfg.shoulderWorldY - puppet.shoulderLocalY,
+    z + (cfg.seatZOffset ?? 0)
+  );
+  puppet.model.rotation.y = cfg.tableYaw ?? (parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0));
   // Subtle backward tilt so she stays naturally readable even at steeper camera pitch
   puppet.model.rotation.x = -0.06;
   const now = performance.now();

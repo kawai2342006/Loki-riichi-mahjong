@@ -2,7 +2,7 @@ import {
   AdditiveBlending, CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping,
   PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderChunk,
-  Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
+  Shape, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ParlorCast } from "./parlor-cast.mjs";
@@ -213,10 +213,11 @@ function clothArt(scoreboard = false) {
   const size = 1024;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
-  const dye = ctx.createRadialGradient(590, 570, 125, 520, 515, 748);
-  dye.addColorStop(0, scoreboard ? "#2e634b" : "#284564");
-  dye.addColorStop(0.55, scoreboard ? "#214f3b" : "#1b3457");
-  dye.addColorStop(1, scoreboard ? "#183e2e" : "#12294a");
+  // Marvel Loki · Classic royal emerald felt fallback while high-res loki-classic-felt-3d.webp loads
+  const dye = ctx.createRadialGradient(512, 512, 120, 512, 512, 740);
+  dye.addColorStop(0, scoreboard ? "#22573f" : "#184c32");
+  dye.addColorStop(0.58, scoreboard ? "#163f2c" : "#103724");
+  dye.addColorStop(1, scoreboard ? "#0d291c" : "#082014");
   ctx.fillStyle = dye;
   ctx.fillRect(0, 0, size, size);
   const weave = ctx.getImageData(0, 0, size, size);
@@ -224,53 +225,23 @@ function clothArt(scoreboard = false) {
   for (let y2 = 0; y2 < size; y2++) {
     for (let x2 = 0; x2 < size; x2++) {
       noiseSeed = Math.imul(noiseSeed, 1664525) + 1013904223 | 0;
-      const strand = (x2 % 3 === 0 ? 1.7 : -0.8) + (y2 % 4 === 0 ? 1.6 : -0.6);
-      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.51;
+      const strand = (x2 % 3 === 0 ? 1.5 : -0.7) + (y2 % 4 === 0 ? 1.4 : -0.5);
+      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.48;
       const index = (y2 * size + x2) * 4;
       for (let channel = 0; channel < 3; channel++) weave.data[index + channel] += noise;
     }
   }
   ctx.putImageData(weave, 0, 0);
-  ctx.strokeStyle = scoreboard ? "#a9c6a96a" : "#7f97b961";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#d4ac5896";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(20, 20, 984, 984, 25);
+  ctx.roundRect(22, 22, 980, 980, 26);
   ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "#bb965d5f";
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#e0843066";
   ctx.beginPath();
-  ctx.roundRect(27, 27, 970, 970, 22);
+  ctx.roundRect(32, 32, 960, 960, 22);
   ctx.stroke();
-  if (scoreboard) return canvas;
-  ctx.translate(512, 512);
-  for (let side = 0; side < 4; side++) {
-    ctx.save();
-    ctx.rotate(side * QUARTER_TURN);
-    ctx.strokeStyle = "#90a9c04a";
-    ctx.beginPath();
-    ctx.moveTo(300, 454);
-    ctx.lineTo(424, 454);
-    ctx.lineTo(454, 424);
-    ctx.lineTo(454, 362);
-    ctx.stroke();
-    for (const [x2, phase] of [[358, -0.82], [389, 0], [420, 0.82]]) {
-      ctx.beginPath();
-      ctx.arc(x2, 429, 8, 0, Math.PI * 2);
-      ctx.strokeStyle = "#bca27364";
-      ctx.stroke();
-      ctx.fillStyle = "#cfb38185";
-      ctx.beginPath();
-      ctx.ellipse(x2, 429, phase === 0 ? 3.1 : 6.4, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (phase !== 0) {
-        ctx.fillStyle = "#223e60";
-        ctx.beginPath();
-        ctx.arc(x2 + phase * 4.5, 428, 5.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
   return canvas;
 }
 function fitCamera(camera, width, height, { distance, pitch }) {
@@ -400,7 +371,7 @@ export class MahjongBoard {
     };
     this.faceAtlas.addEventListener("load", this.onAtlasLoad);
     this.buildTable();
-    this.scene.add(makeParlorRoom());
+    this.scene.add(makeParlorRoom(() => this.paint()));
     this.cast = new ParlorCast(this.scene, this.labels, () => this.resize());
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
@@ -414,23 +385,38 @@ export class MahjongBoard {
     this.resize();
   }
   buildTable() {
-    const atmosphere = new HemisphereLight("#d6e8ff", "#322940", 2.16);
-    const lamp = new DirectionalLight("#ffe7c3", 2.55);
+    // Marvel Loki · Classic warm Asgardian gold & deep emerald studio lighting
+    const atmosphere = new HemisphereLight("#e6f4e8", "#18291f", 2.15);
+    const lamp = new DirectionalLight("#ffebc8", 2.62);
     lamp.position.set(-7.2, 14.5, 5.5);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(2048, 2048);
     Object.assign(lamp.shadow.camera, { near: 2, far: 37, left: -12, right: 12, top: 12, bottom: -12 });
     lamp.shadow.bias = -23e-5;
     lamp.shadow.normalBias = 0.024;
-    const bounce = new DirectionalLight("#92b9ff", 0.88);
+    const bounce = new DirectionalLight("#72d49a", 0.78);
     bounce.position.set(7.4, 7.2, -9.3);
     this.scene.add(atmosphere, lamp, bounce);
-    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#181720", 0.53), 0, -0.72);
-    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#47303a", 0.37), 0, -0.33);
-    const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#9a7354", 0.43, 0.25), 0, -0.07);
-    const liner = mesh(roundedPrism(14.79, 14.79, 0.048, 0.4, 0.019), surface("#152136", 0.52), 0, -0.044);
+    // Obsidian-emerald cabinet + burnished Asgardian antique gold bevel rim
+    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#08140e", 0.44, 0.16), 0, -0.72);
+    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#11281d", 0.36, 0.22), 0, -0.33);
+    const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#d2aa58", 0.28, 0.62), 0, -0.07);
+    const liner = mesh(roundedPrism(14.79, 14.79, 0.048, 0.4, 0.019), surface("#0a1d14", 0.48, 0.10), 0, -0.044);
     this.originalCloth = makeTexture(clothArt());
-    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 1 });
+    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 0.94 });
+    // Swap seamlessly to the official square Loki Classic felt (horned helmet crest, TVA orange-gold rails & Miss Minutes)
+    new TextureLoader().load("./assets/studio/images/loki-classic-felt-3d.webp?v=20261211-loki", tex => {
+      tex.colorSpace = SRGBColorSpace;
+      tex.anisotropy = this.faceAnisotropy || 4;
+      const usingDefault = this.clothMaterial.map === this.originalCloth;
+      this.originalCloth.dispose();
+      this.originalCloth = tex;
+      if (usingDefault) {
+        this.clothMaterial.map = tex;
+        this.clothMaterial.needsUpdate = true;
+        this.paint();
+      }
+    });
     const cloth = mesh(
       new PlaneGeometry(CLOTH_WIDTH, CLOTH_WIDTH).rotateX(-QUARTER_TURN),
       this.clothMaterial,
@@ -440,9 +426,9 @@ export class MahjongBoard {
     for (const part of [apron, frame, lip, liner]) part.castShadow = true;
     cloth.receiveShadow = true;
     this.scene.add(cloth);
-    const consoleBase = mesh(roundedPrism(3.21, 2.93, 0.16, 0.55), surface("#282839", 0.48, 0.14), 0, 0.025);
-    const consoleTrim = mesh(roundedPrism(3.12, 2.85, 0.047, 0.53), surface("#a2815b", 0.38, 0.28), 0, 0.188);
-    const consoleTop = mesh(roundedPrism(3.03, 2.76, 0.031, 0.51), surface("#18293d", 0.55), 0, 0.236);
+    const consoleBase = mesh(roundedPrism(3.21, 2.93, 0.16, 0.55), surface("#0b1d14", 0.42, 0.18), 0, 0.025);
+    const consoleTrim = mesh(roundedPrism(3.12, 2.85, 0.047, 0.53), surface("#d6ae5c", 0.28, 0.60), 0, 0.188);
+    const consoleTop = mesh(roundedPrism(3.03, 2.76, 0.031, 0.51), surface("#091a12", 0.48, 0.12), 0, 0.236);
     consoleBase.castShadow = true;
     this.originalShells = new Group();
     this.originalShells.add(apron, frame, lip, liner, consoleBase, consoleTrim, consoleTop);
@@ -533,7 +519,7 @@ export class MahjongBoard {
     this.center.style.setProperty("--dial-height", dialHeight + "px");
     this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
-      1: { x: 10.96, y: 1.05, z: 1.45 },
+      1: { x: 11.55, y: 1.65, z: 1.55 },
       2: { x: 3.45, y: 1.92, z: -8.45 },
       3: { x: -10.96, y: 1.05, z: 1.45 }
     };

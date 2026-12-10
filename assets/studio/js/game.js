@@ -1171,7 +1171,7 @@ const StudioWin = (() => {
 (() => {
   "use strict";
   const {icon,tile,back}=Art,{type,key,name,seat,WINDS,NUM}=MJ;
-  const $=s=>document.querySelector(s),relPos=["自家","下家","對家","上家"],pos=["自家","下家","知更鳥","上家"];
+  const $=s=>document.querySelector(s),relPos=["自家","下家","對家","上家"],pos=["自家","琥珀","知更鳥","上家"];
   const characterArt=(()=>{
     try{return JSON.parse($("#seat-character-art")?.textContent??"{}")??{};}
     catch{return {};}
@@ -2915,7 +2915,7 @@ const StudioWin = (() => {
   const illustratedCharacters=["櫻","琥珀","知更鳥","青葉"];
   function characterPreviewMarkup(){
     const seat=Number($("#test-seat").value);
-    const live2dBtns=seat===2
+    const live2dBtns=(seat===1 || seat===2)
       ?'<button type="button" class="btn" data-character-motion="Discard" disabled>打牌</button>'+
        '<button type="button" class="btn" data-character-motion="Meld" disabled>吃碰槓</button>'+
        '<button type="button" class="btn" data-character-motion="Celebrate" disabled>慶祝</button>'
