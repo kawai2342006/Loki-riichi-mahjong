@@ -4,6 +4,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
+import { createLive2DPuppet, hasLive2DSeat, live2dCast } from "./live2d-puppet.mjs";
 
 function releaseMeshes(root) {
   const geometries = new Set();
@@ -36,7 +37,115 @@ function floorShadow() {
   return mesh;
 }
 
+async function openLive2DPreview(host, seat, onManualMotion) {
+  const cfg = live2dCast[seat];
+  const puppet = await createLive2DPuppet(seat, {
+    height: cfg.previewHeight,
+    tint: 0xffffff,
+    bottomFade: 0
+  });
+  if (!host.isConnected) {
+    puppet.dispose();
+    return null;
+  }
+
+  let renderer;
+  try {
+    renderer = new WebGLRenderer({ alpha: true, antialias: true });
+  } catch (error) {
+    puppet.dispose();
+    throw error;
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0xf4dfd8, 0);
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.domElement.setAttribute("aria-hidden", "true");
+  host.appendChild(renderer.domElement);
+
+  const midline = puppet.height * 0.5;
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+  camera.position.set(0, midline, 6.0);
+  camera.lookAt(0, midline, 0);
+
+  const scene = new Scene();
+  const shadow = floorShadow();
+  shadow.position.set(0, 0.02, -0.2);
+  scene.add(shadow, puppet.model);
+
+  const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+  let last = performance.now();
+  let nextBlink = last + 1450;
+
+  function play(name) {
+    if (name === "Blink") {
+      onManualMotion("Blink", true);
+      nextBlink = performance.now() + 3100;
+      puppet.triggerBlink(() => onManualMotion("Blink", false));
+    } else if (name === "Wave") {
+      onManualMotion("Wave", true);
+      puppet.triggerWave(() => onManualMotion("Wave", false));
+    }
+  }
+
+  function render() {
+    renderer.render(scene, camera);
+  }
+
+  function resize() {
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    if (!width || !height) return;
+    const ratio = width / height;
+    const halfHeight = Math.max(puppet.height * 0.5 + 0.16, (puppet.width * 0.5 + 0.18) / ratio);
+    camera.left = -halfHeight * ratio;
+    camera.right = halfHeight * ratio;
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+    render();
+  }
+
+  function tick(now) {
+    const elapsed = Math.max(0, now - last) / 1000;
+    last = now;
+    const reduced = motionPreference.matches;
+    if (!reduced && now >= nextBlink) {
+      puppet.triggerBlink();
+      nextBlink = now + 2750 + Math.random() * 1950;
+    }
+    puppet.update(elapsed, reduced);
+    render();
+    frame = requestAnimationFrame(tick);
+  }
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  resize();
+  frame = requestAnimationFrame(tick);
+
+  return {
+    play,
+    dispose() {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      shadow.material.map.dispose();
+      shadow.geometry.dispose();
+      shadow.material.dispose();
+      puppet.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    }
+  };
+}
+
 export async function openCharacterPreview(host, seat, onManualMotion) {
+  if (hasLive2DSeat(seat)) {
+    return openLive2DPreview(host, seat, onManualMotion);
+  }
   const loader = new GLTFLoader();
   const { scene: avatar, animations } = await loader.loadAsync(avatarUrl(seat));
   if (!host.isConnected) {
