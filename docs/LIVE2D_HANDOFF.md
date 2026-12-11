@@ -23,11 +23,11 @@
    - `table-3d.mjs`：由官方 `assets/themes/miyabi-frost/felt.webp` 無拉伸無縫重製 1440×1440 方形 3D 牌布 `assets/studio/images/miyabi-frost-felt-3d.webp`（保留狐面社紋、紅葉、銀月、蒼藍刀光波紋、冰狐與左右吊燈籠）；黑檀漆木×月白銀邊×朱紅細線桌框；3D 立直棒直貼 `assets/themes/miyabi-frost/stick-h.webp` 刀鞘紋理。
    - **高質精緻牌面與牌背**（`table-3d.mjs`）：2× 超採樣瓷白釉面牌面（細膩內凹光澤與刻字陰影、香檳金寶牌、蒼藍同牌高亮）；預設 3D 牌背升級為深藍漆面＋程序繪製月白銀×朱紅和風菱紋冰晶狐火背紋（`miyabiTileBackArt()`）。
    - **星見雅風盤與 HUD**（`studio.css` & `riichi-studio.html`）：中央風盤升級為黑檀墨藍×月白銀邊×蒼霜發光指示燈×朱紅莊家東風章；寶牌盒、四家名牌、底部瓷白藍底自家手牌槽與標題（`星見雅 · 蒼霜和風`）全面統一和風蒼霜質感。
-5. **下家（Seat 1 · 琥珀 v4 — 坐姿／桌面遮擋／自然打牌／向右拉副露精修）**：
+5. **下家（Seat 1 · 琥珀 v5 — 坐姿／桌面遮擋／自然伸直打牌免穿模／向右拉副露精修）**：
    - 45° 左側 3/4 坐姿**望向牌桌中央（零望鏡頭）**，紅瞳、精靈長耳、小惡魔虎牙壞笑、金高雙馬尾、紅蝴蝶結、黑紅金學院外套百褶裙（`assets/studio/live2d/kohaku/`）。
    - **坐姿置中抬高＋零穿模**：抬高坐姿（`shoulderWorldY: 1.94`, `tableHeight: 7.75`）並沿右側牌牆置中（`seatZOffset: -1.30`, `seatXOffset: 0.34`）；座椅對齊後置於人物身後免穿模；名牌移至右下免遮擋服飾。
-   - **桌面頂部實時 3D 遮擋著色器（`uTableClip`）**：喺 `live2dFragment` 實作精準射線—3D 桌體圓角方塊求交，令麻雀桌面與銀紅邊框由上方向前乾淨 **COVER 住琥珀下身衣服／裙襬**（附微弱桌緣接觸陰影），而出牌／副露伸出嘅手臂透過 `vArmOverTable` 自然越過桌邊與牌牆，任何鏡頭角度零重疊穿模。
-   - **全新手繪動作與世界空間方向修正**：順序重新手繪並以亞像素 ECC 對齊（`< 0.5px`）`pose-discard.webp`（自然曲腕向下放牌手勢）與 `pose-meld.webp`（抬手向自身右側掃拉副露＋開眼露虎牙笑）；修正 `live2d-puppet.mjs` 側位世界座標位移轉換，打牌改為靠右少少越過牌牆再自然向下壓放（`uDrop` 打落去），吃／碰／槓改為明確向自身右側右上副露角拉動（`向右拉`），並與滑動副露牌同步。
+   - **桌面頂部實時 3D 遮擋著色器（`uTableClip`）**：喺 `live2dFragment` 實作精準射線—3D 桌體圓角方塊求交，令麻雀桌面與銀紅邊框由上方向前乾淨 **COVER 住琥珀下身衣服／裙襬／低垂袖襬**（附微弱桌緣接觸陰影），而打牌／副露伸出嘅上手臂與手掌（`upperArmBand`, `v >= 0.43`）自然越過桌邊與牌牆，任何鏡頭角度零重疊穿模。
+   - **全新手繪動作與世界空間方向修正**：順序重新手繪並以亞像素 ECC 對齊（`< 0.5px`）`pose-discard.webp`（於胸前高度 `v ≈ 0.49` 自然伸直右手掌心向下越過企牌上方推出去，徹底消除曲腕與穿牌模）與 `pose-meld.webp`（抬手向自身右側掃拉副露＋開眼露虎牙笑）；修正 `live2d-puppet.mjs` 側位世界座標位移轉換與深度避讓，打牌時手掌全程穩固高於企牌頂部（零穿牌模），吃／碰／槓則明確向自身右側右上副露角拉動（`向右拉`），並與滑動副露牌同步。
 
 ---
 
@@ -44,6 +44,8 @@
   - 所有表情／動作圖用亞像素 ECC 對齊（`dx/dy < 0.5px`）並喺未改動區域鎖定 `base.webp` alpha，防止喺深色和風背景下出現白邊。
 - **圖片生成併發限制**：
   - 使用 `image-generator` 生成多張動作圖時，請**逐張順序生成（1 張接 1 張）**，避免同時開 3+ 張觸發 503。
+- **Git Push 認證注意（避免無聲卡死）**：
+  - 喺背景終端執行 `git push` 時**必須**加上 `$env:GIT_TERMINAL_PROMPT="0"; $env:GCM_INTERACTIVE="never"`，否則如果該電腦只用 GitHub Desktop 登入而未喺 CLI Git Credential Manager 授權，GCM 會彈出背景看不見嘅登入視窗並無限卡住；如 CLI 回傳未登入，請提醒用戶直接喺 **GitHub Desktop 一鍵按 Push origin**（或喺可見終端登入一次 GCM）。
 - **Build 與快取規則**：
   - 每次修改 `tools/studio/*.mjs` 後，喺 `tools/studio` 執行 `npm run build`（Windows PowerShell 如被禁用 `.ps1` 可用 `npm.cmd run build`）產生 `assets/studio/js/table-3d.js`。
   - 記得喺 `riichi-studio.html` 更新 `table-3d.js?v=...` 及 `studio.css?v=...` 快取版本號。
@@ -58,14 +60,14 @@
 - 主頁面與 HUD：`riichi-studio.html`、`assets/studio/css/studio.css`、`assets/studio/js/table-view.js`
 - 3D 星見雅方形牌布：`assets/studio/images/miyabi-frost-felt-3d.webp`
 - 官方星見雅主題素材：`assets/themes/miyabi-frost/`（`bg.webp`, `felt.webp`, `wind.webp`, `card.webp`, `stick-h.webp`, `stick-v.webp`）
-- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥）、`assets/studio/live2d/kohaku/`（琥珀 v4）
+- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥）、`assets/studio/live2d/kohaku/`（琥珀 v5）
 - 2D 頭像／切入立繪：`assets/studio/characters/`
 
 ---
 
 ## 4. 下一步計畫 (Next Steps)
 
-1. 確認用戶對 **星見雅蒼霜和風場地／桌面／牌面／風盤** 與 **下家（琥珀 v4）** 坐姿、桌面遮擋、打牌及吃碰槓向右拉嘅實機手感滿意（如需再微調可即場處理）。
+1. 確認用戶對 **星見雅蒼霜和風場地／桌面／牌面／風盤** 與 **下家（琥珀 v5）** 坐姿、桌面遮擋、伸直右手打牌免穿模及吃碰槓向右拉嘅實機手感滿意（如需再微調可即場處理）。
 2. 開始設計並製作 **上家（Seat 3）**：
    - 先同用戶確認上家角色外型、配色、名字、性格／風格參考圖。
    - 一開始就直接採用 **向右 45° 望向牌桌中央**＋**全套真實手繪表情／動作**＋**`uTableClip` 桌面遮擋＆側位世界座標動作**（同琥珀 v4 相同高標準）實裝。

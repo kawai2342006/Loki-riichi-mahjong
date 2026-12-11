@@ -9,7 +9,7 @@ export const live2dCast = {
   1: {
     id: "kohaku",
     basePath: "./assets/studio/live2d/kohaku/",
-    version: "20261211-v4",
+    version: "20261211-v5",
     hasPoseSprites: true,
     hasWavePose: true,
     hasArmLayers: false,
@@ -177,10 +177,10 @@ const live2dDiscardVertex = /* glsl */ `
     pos.z += bodyRelief * 0.22;
 
     // Right foreshortened arm + hand push zone (centered automatically on each character's uHandTip!)
-    vec2 dHand = (uv - (uHandTip + vec2(0.055, 0.045))) / vec2(0.185, 0.205);
+    vec2 dHand = (uv - (uHandTip + vec2(0.085, 0.015))) / vec2(0.215, 0.165);
     float handMask = 1.0 - smoothstep(0.55, 1.15, length(dHand));
     // Stronger extension right at the wrist/hand/fingers
-    vec2 dTip = (uv - uHandTip) / vec2(0.13, 0.14);
+    vec2 dTip = (uv - uHandTip) / vec2(0.145, 0.125);
     float tipMask = 1.0 - smoothstep(0.45, 1.15, length(dTip));
 
     // Seat 2 (front-facing): push foreshortened hand UP-OVER standing wall & FORWARD (+Z) toward river
@@ -189,23 +189,23 @@ const live2dDiscardVertex = /* glsl */ `
     float inwardXFront = (0.045 * handMask + 0.025 * tipMask) * uSize.x * uPush;
     float dropYFront = -0.024 * uSize.y * uPush * tipMask;
 
-    // Seat 1 (right-side Kohaku): keep hand tucked slightly further RIGHT (+X) over her right-side river edge,
-    // lift cleanly OVER standing tiles, then gracefully dip DOWNWARD (打落去) on tile release!
-    float liftYSide = (0.074 * handMask + 0.028 * tipMask) * uSize.y * (1.0 - uDrop * 0.42);
-    float dropYSide = -(0.046 * handMask + 0.052 * tipMask) * uSize.y * uDrop;
-    float rightBiasX = (0.068 * handMask + 0.044 * tipMask) * uSize.x - (0.036 * handMask + 0.022 * tipMask) * uSize.x * uDrop;
-    float pushZSide = (0.035 * handMask + 0.025 * tipMask) * uSize.y * uPush - (0.045 * handMask) * uSize.y * uDrop;
+    // Seat 1 (right-side Kohaku): naturally extend her straight right arm FORWARD-LEFT (-X)
+    // cleanly ABOVE her standing tiles (y ~ 1.45..1.65 > tile top 0.88), NEVER dipping into the wall!
+    float liftYSide = (0.020 * handMask + 0.010 * tipMask) * uSize.y;
+    float dropYSide = -(0.014 * tipMask) * uSize.y * uDrop;
+    float extendXSide = -(0.052 * handMask + 0.036 * tipMask) * uSize.x * uPush;
+    float pushZSide = (0.045 * handMask + 0.030 * tipMask) * uSize.y * uPush;
 
     float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
     float pushZ = mix(pushZFront, pushZSide, uSideSeat);
-    float shiftX = mix(inwardXFront, rightBiasX, uSideSeat);
+    float shiftX = mix(inwardXFront, extendXSide, uSideSeat);
 
     // Slight foreshortening scale-up around hand center as arm thrusts toward the table
     vec2 handCenterP = (uHandTip - 0.5) * uSize;
-    p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * mix(1.0, 0.45, uSideSeat)), tipMask * 0.85);
+    p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * mix(1.0, 0.35, uSideSeat)), tipMask * 0.85);
     p.x += shiftX;
     p.y += liftY;
-    pos.z += mix(0.18, 0.24, uSideSeat) * handMask + pushZ;
+    pos.z += mix(0.18, 0.42, uSideSeat) * handMask + mix(0.0, 0.30, uSideSeat) * tipMask + pushZ;
 
     // Gentle head nod following her tile push
     float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
@@ -231,8 +231,10 @@ const live2dDiscardVertex = /* glsl */ `
     pos.xy = p;
     vec4 wp = modelMatrix * vec4(pos, 1.0);
     vWorldPos = wp.xyz;
-    // Allow her raised discarding hand & sleeve to pass cleanly OVER the table rim while her torso/skirt stay covered!
-    vArmOverTable = smoothstep(0.06, 0.36, max(handMask, tipMask));
+    // Allow ONLY her raised straight outstretched hand & upper forearm (v >= 0.41) to pass cleanly OVER
+    // the table rim & standing wall, while her lower hanging sleeve & skirt stay cleanly covered by the table!
+    float upperArmBand = mix(1.0, smoothstep(0.39, 0.45, uv.y), uSideSeat);
+    vArmOverTable = smoothstep(0.06, 0.34, max(handMask, tipMask)) * upperArmBand;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -1334,10 +1336,11 @@ export async function createLive2DPuppet(seat, options = {}) {
       const toLocalX = (wx, wz) => wx * cosY - wz * sinY;
       const toLocalZ = (wx, wz) => wx * sinY + wz * cosY;
 
-      // Seat 1 Discard: gentle rise, natural slight forward lean (-X) + slight rightward bias (-Z), then dip down!
-      const dLiftY = discardStand * 0.36 - discardDrop * 0.14;
-      const dWorldX = -discardPush * 0.34;
-      const dWorldZ = -discardPush * 0.32;
+      // Seat 1 Discard: gentle rise above standing wall, smooth natural lean forward (-X) toward river
+      // with slight rightward poise (-Z), keeping her straight outstretched right arm cleanly ABOVE all tiles!
+      const dLiftY = discardStand * 0.26;
+      const dWorldX = -discardPush * 0.44;
+      const dWorldZ = -discardPush * 0.18;
 
       // Seat 1 Meld (吃/碰/槓 向右拉): gather near hand then pull decisively RIGHTWARD (+X back to right rail)
       // AND sweep smoothly to HER RIGHT (-Z toward her top-right meld corner!)
@@ -1478,14 +1481,14 @@ export async function createLive2DPuppet(seat, options = {}) {
       let px = (handTip[0] - 0.5) * width;
       let py = (handTip[1] - 0.5) * height;
       if (isRightSeat) {
-        const liftYSide = (0.074 + 0.028) * height * (1.0 - uDrop * 0.42);
-        const dropYSide = -(0.046 + 0.052) * height * uDrop;
-        const rightBiasX = (0.068 + 0.044) * width - (0.036 + 0.022) * width * uDrop;
-        const pushZSide = (0.035 + 0.025) * height * uPush - 0.045 * height * uDrop;
-        px += rightBiasX;
+        const liftYSide = (0.020 + 0.010) * height;
+        const dropYSide = -0.014 * height * uDrop;
+        const extendXSide = -(0.052 + 0.036) * width * uPush;
+        const pushZSide = (0.045 + 0.030) * height * uPush;
+        px += extendXSide;
         py += liftYSide + dropYSide;
         const tileOffsetY = -0.22;
-        const pz = 0.24 + pushZSide + 0.18;
+        const pz = 0.72 + pushZSide + 0.16;
         return rig.localToWorld(new Vector3(px, py + height * 0.5 + tileOffsetY, pz));
       }
       const liftY = (0.068 + 0.025) * height;
