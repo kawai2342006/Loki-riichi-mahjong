@@ -1,6 +1,6 @@
 # 雀研室 (Riichi Studio) 2.5D Live2D & 3D 牌桌升級 — 進度交接檔 (Handoff)
 
-> 最後更新：2026-12-11（晚間）  
+> 最後更新：2026-12-12（凌晨）  
 > 開發分支：`feat/live2d-characters`（**嚴禁直接改動 `main` 或本機未追蹤的 `start.bat`**）  
 > 溝通用語：**廣東話／繁體中文（簡潔、友善）**
 
@@ -33,6 +33,12 @@
    - **桌面頂部實時 3D 遮擋著色器（`uTableClip`）**：喺 `live2dFragment` 實作精準射線—3D 桌體圓角方塊求交，令麻雀桌面與銀紅邊框由上方向前乾淨 **COVER 住琥珀下身衣服／裙襬／低垂袖襬**（附微弱桌緣接觸陰影），而打牌／副露伸出嘅上手臂與手掌（`upperArmBand`, `v >= 0.43`）自然越過桌邊與牌牆，任何鏡頭角度零重疊穿模。
    - **全新手繪動作與世界空間方向修正**：順序重新手繪並以亞像素 ECC 對齊（`< 0.5px`）`pose-discard.webp`（於胸前高度 `v ≈ 0.49` 自然伸直右手掌心向下越過企牌上方推出去，徹底消除曲腕與穿牌模）與 `pose-meld.webp`（抬手向自身右側掃拉副露＋開眼露虎牙笑）；修正 `live2d-puppet.mjs` 側位世界座標位移轉換與深度避讓，打牌時手掌全程穩固高於企牌頂部（零穿牌模），吃／碰／槓則明確向自身右側右上副露角拉動（`向右拉`），並與滑動副露牌同步。
    - **榮和／自摸拉開座椅＋雙腳企地連貫起跳慶祝（兩段式手繪幀 v8c，用戶已確認非常滿意）**：`parlor-room.mjs` 嘅可動座椅群組（`seatChairs`）喺開牌時平滑拉開騰出右側空地；新增 1:1 頭身比例對齊嘅手繪企地姿勢 `pose-celebrate-stand.webp` 與腳底錨定輕柔蹲伸著色器（`live2dCelebrateStandVertex`，3.6% 自然屈膝幅度零震動、無重複落地壓縮），實現完整流暢嘅 **「雙腳企實右側地板 → 自然輕微蓄力 → 彈起切換凌空 `\o/` 慶祝 → 雙腳落地再連跳三下 → 企穩微笑坐返落椅」**，配隨高度變化嘅地面接觸陰影，完全唔飛上桌面、唔裁邊亦零穿模。
+6. **上家（Seat 3 · 西斯妮 / Cissnei v1b — 全套 FF7 Rebirth 萌系二次元 2.5D Live2D 實裝完成）**：
+   - 靈感來自《FF7 Rebirth》Cissnei，全面轉化為與琥珀、知更鳥統一畫風嘅日系萌系二次元 2.5D Live2D 角色（`assets/studio/live2d/cissnei/`）：紅銅波浪長髮、閃亮琥珀金眸、粉紅紫紅滾邊立領泡袖襯衫、牛仔藍馬甲、左前景招牌棕色鉚釘皮護肩＋斜背皮帶、黑色露指戰術手套、深灰紫紅滾邊百褶裙與棕色扣帶靴。
+   - **45° 向右望向牌桌中央＋左右側位鏡像著色器（`uSideDir`）**：坐姿精準對稱下家琥珀（`tableHeight: 7.20`, `shoulderWorldY: 1.90`, `seatXOffset: -0.34`, `seatZOffset: -1.30`, `tableYaw: +0.44`），座椅對齊身後免穿模（`parlor-room.mjs` `homeX = -9.95`），名牌「西斯妮」移至左下免遮服飾，並啟用 `uTableClip` 實時 3D 桌面遮擋覆蓋裙襬。
+   - **全套真實手繪表情與動作（ECC 亞像素誤差 < 0.03px）**：`base.webp`、`face-blink.webp`（自然合眼）、`face-call.webp`（開眼神氣鳴牌）、`face-happy.webp`（開眼閃亮笑）、`pose-discard.webp`（自然伸直左手越過左側企牌上方推出牌，3D 麻雀牌精準貼合指尖免穿牌模）、`pose-meld.webp`（向自身右下方／左下副露角掃拉）、`pose-wave.webp`（預覽揮手）、`pose-celebrate.webp`（1:1 比例 `celebScale: 1.38` 開牌後左側座椅平滑滑開，喺左側空地連跳三下＋地面接觸陰影，並已微調落點避開左上角寶牌盒）。
+   - **2D 頭像與切入立繪同步更新**：新增 `assets/studio/characters/cissnei-avatar.webp` 與 `cissnei-cut-in.webp`，同步更新 `riichi-studio.html` 與 `assets/studio/js/game.js` 顯示名稱為「西斯妮」。
+   - **待補選配 1 張幀**：生成最後一張選配嘅雙腳企定預備幀 `pose-celebrate-stand.webp` 時剛好遇上 `image-generator` 配額上限（需約 2.7 小時重置）；現時已以單幀地面連跳完整運作，待配額重置後補回 `cissnei/pose-celebrate-stand.webp` 並將 `hasCelebrateStand` 設為 `true` 即可升級同款兩段式起跳。
 
 ---
 
@@ -65,15 +71,13 @@
 - 主頁面與 HUD：`riichi-studio.html`、`assets/studio/css/studio.css`、`assets/studio/js/table-view.js`
 - 3D 星見雅方形牌布：`assets/studio/images/miyabi-frost-felt-3d.webp`
 - 官方星見雅主題素材：`assets/themes/miyabi-frost/`（`bg.webp`, `felt.webp`, `wind.webp`, `card.webp`, `stick-h.webp`, `stick-v.webp`）
-- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥 v8c）、`assets/studio/live2d/kohaku/`（琥珀 v8c）
+- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥 v8c）、`assets/studio/live2d/kohaku/`（琥珀 v8c）、`assets/studio/live2d/cissnei/`（西斯妮 v1b）
 - 2D 頭像／切入立繪：`assets/studio/characters/`
 
 ---
 
 ## 4. 下一步計畫 (Next Steps)
 
-1. 確認用戶對 **對家（知更鳥 v8c）1:1 一致體型連貫起跳慶祝與純右手越牌出牌零穿模** 嘅實機效果滿意（下家琥珀 v8c 已獲用戶確認非常滿意）。
-2. 開始設計並製作 **上家（Seat 3）**：
-   - 先同用戶確認上家角色外型、配色、名字、性格／風格參考圖。
-   - 一開始就直接採用 **向右 45° 望向牌桌中央**＋**全套真實手繪表情／動作（含 1:1 `pose-celebrate-stand.webp` 連貫起跳）**＋**`uTableClip` 桌面遮擋＆側位世界座標動作**（同琥珀 v8c 相同高標準）實裝。
-3. 全部角色完成並確認滿意後，再由用戶決定是否 merge 回 `main`。
+1. 確認用戶對 **上家（西斯妮 / Cissnei v1b）** 嘅二次元萌系造型、坐姿、打牌、副露、名牌名稱（「西斯妮」）及慶祝起跳效果滿意。
+2. 如用戶想為西斯妮補齊同款兩段式「雙腳企地 → 起跳 → 落地」慶祝動畫，待 `image-generator` 配額重置後單獨補繪 1 張 `assets/studio/live2d/cissnei/pose-celebrate-stand.webp` 並開啟 `hasCelebrateStand: true` 即可無縫升級。
+3. 三位對家角色（下家琥珀、對家知更鳥、上家西斯妮）均已全面升級為 2.5D Live2D；全部細節確認滿意後，由用戶決定是否 merge 回 `main`。

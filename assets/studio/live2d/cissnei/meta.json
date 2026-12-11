@@ -1,0 +1,55 @@
+{
+  "id": "cissnei",
+  "width": 864,
+  "height": 1152,
+  "aspect": 0.75,
+  "hasPoseSprites": true,
+  "hasWavePose": true,
+  "hasCelebrateStand": false,
+  "faceRect": {
+    "u0": 0.419,
+    "v0": 0.6632,
+    "u1": 0.6319,
+    "v1": 0.809
+  },
+  "pivots": {
+    "neck": [
+      0.4954,
+      0.6424
+    ],
+    "shoulderR": [
+      0.3206,
+      0.5694
+    ],
+    "shoulderL": [
+      0.6146,
+      0.5694
+    ],
+    "haloY": 2.0
+  },
+  "discardPose": {
+    "handTip": [
+      0.9544,
+      0.4394
+    ],
+    "aspect": 0.75
+  },
+  "meldPose": {
+    "handCenter": [
+      0.9246,
+      0.5771
+    ],
+    "aspect": 0.75
+  },
+  "wavePose": {
+    "handPivot": [
+      0.775,
+      0.545
+    ],
+    "aspect": 0.75
+  },
+  "celebratePose": {
+    "haloY": 2.0,
+    "aspect": 0.75
+  }
+}

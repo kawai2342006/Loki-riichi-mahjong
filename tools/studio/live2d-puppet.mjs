@@ -59,6 +59,33 @@ export const live2dCast = {
     celebShadow: false,
     // Preview stage height
     previewHeight: 3.35
+  },
+  3: {
+    id: "cissnei",
+    basePath: "./assets/studio/live2d/cissnei/",
+    version: "20261212-v1",
+    hasPoseSprites: true,
+    hasWavePose: true,
+    hasCelebrateStand: false,
+    hasArmLayers: false,
+    hairStyle: "flowing",
+    // Left-side seat (exact mirror of Seat 1 Kohaku): seated cleanly behind her left standing wall,
+    // gazing 45° right across the mahjong table center, with exact 3D table-top cover occlusion!
+    tableHeight: 7.20,
+    shoulderWorldY: 1.90,
+    seatXOffset: -0.34,
+    seatZOffset: -1.30,
+    tableYaw: 0.44,
+    // 1:1 seated-scale celebration in the open left-side floor space (chair slides back out of the way,
+    // positioned slightly lower-front so raised \o/ hands stay cleanly below the top-left Dora HUD!)
+    celebScale: 1.38,
+    celebCenterY: 3.18,
+    celebJumpY: 0.78,
+    celebWorldX: -1.55,
+    celebWorldZ: -0.35,
+    celebYawDelta: -0.54,
+    celebGrounded: true,
+    previewHeight: 3.35
   }
 };
 
@@ -169,7 +196,8 @@ const live2dDiscardVertex = /* glsl */ `
   uniform float uPush;       // 0 -> 1 forward push extension toward table
   uniform float uDrop;       // 0 -> 1 crisp downward tile placement snap (打落去)
   uniform float uPushScale;  // Subtle perspective growth of hand as it extends forward
-  uniform float uSideSeat;   // 0 = opposite Seat 2, 1 = right-side Seat 1 (Kohaku)
+  uniform float uSideSeat;   // 0 = opposite Seat 2, 1 = side seats (Seat 1 Kohaku / Seat 3 Cissnei)
+  uniform float uSideDir;    // +1 = Seat 1 (right seat facing left), -1 = Seat 3 (left seat facing right)
   uniform vec2 uSize;
   uniform vec2 uNeck;
   uniform vec2 uHandTip;     // UV of curved fingertips on pose-discard.webp
@@ -198,8 +226,8 @@ const live2dDiscardVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Seat 1 (Kohaku side seat): existing calibrated ellipse centered on uHandTip
-    vec2 dHandSide = (uv - (uHandTip + vec2(0.085, 0.015))) / vec2(0.215, 0.165);
+    // Side seats (Seat 1 Kohaku: uSideDir=+1; Seat 3 Cissnei: uSideDir=-1): calibrated ellipse centered on uHandTip
+    vec2 dHandSide = (uv - (uHandTip + vec2(0.085 * uSideDir, 0.015))) / vec2(0.215, 0.165);
     float handMaskSide = 1.0 - smoothstep(0.55, 1.15, length(dHandSide));
     vec2 dTipSide = (uv - uHandTip) / vec2(0.145, 0.125);
     float tipMaskSide = 1.0 - smoothstep(0.45, 1.15, length(dTipSide));
@@ -225,11 +253,10 @@ const live2dDiscardVertex = /* glsl */ `
     float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush;
     float dropYFront = -0.016 * uSize.y * uDrop * tipMaskFront;
 
-    // Seat 1 (right-side Kohaku): naturally extend her straight right arm FORWARD-LEFT (-X)
-    // cleanly ABOVE her standing tiles (y ~ 1.45..1.65 > tile top 0.88), NEVER dipping into the wall!
+    // Side seats (Seat 1 Kohaku extends -X; Seat 3 Cissnei extends +X) cleanly ABOVE their standing tiles!
     float liftYSide = (0.020 * handMaskSide + 0.010 * tipMaskSide) * uSize.y;
     float dropYSide = -(0.014 * tipMaskSide) * uSize.y * uDrop;
-    float extendXSide = -(0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
+    float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
     float pushZSide = (0.045 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPush;
 
     float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
@@ -267,9 +294,9 @@ const live2dDiscardVertex = /* glsl */ `
     pos.xy = p;
     vec4 wp = modelMatrix * vec4(pos, 1.0);
     vWorldPos = wp.xyz;
-    // Allow ONLY her raised straight outstretched hand & upper forearm (v >= 0.41) to pass cleanly OVER
+    // Allow ONLY her raised straight outstretched hand & upper forearm (v >= 0.39) to pass cleanly OVER
     // the table rim & standing wall, while her lower hanging sleeve & skirt stay cleanly covered by the table!
-    float upperArmBand = mix(1.0, smoothstep(0.39, 0.45, uv.y), uSideSeat);
+    float upperArmBand = mix(1.0, smoothstep(0.37, 0.43, uv.y), uSideSeat);
     vArmOverTable = smoothstep(0.06, 0.34, max(handMask, tipMask)) * upperArmBand;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -285,8 +312,9 @@ const live2dMeldVertex = /* glsl */ `
   uniform float uHeadNod;
   uniform float uHairSway;
   uniform float uHaloFloat;
-  uniform float uSweep;      // -0.35 (near table center) -> +1.0 (pulled to her right-hand meld corner!)
-  uniform float uSideSeat;   // 0 = opposite Seat 2, 1 = right-side Seat 1 (Kohaku)
+  uniform float uSweep;      // -0.35 (near table center) -> +1.0 (pulled to her meld corner!)
+  uniform float uSideSeat;   // 0 = opposite Seat 2, 1 = side seats (Seat 1 Kohaku / Seat 3 Cissnei)
+  uniform float uSideDir;    // +1 = Seat 1 (arm on viewer-left), -1 = Seat 3 (arm on viewer-right)
   uniform vec2 uSize;
   uniform vec2 uNeck;
   uniform float uHaloY;
@@ -314,11 +342,12 @@ const live2dMeldVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Seat 1 (Kohaku): existing calibrated sweeping right arm mask
-    float armMaskSide = (1.0 - smoothstep(0.24, 0.35, uv.x))
+    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: mirrored arm on viewer-right u>0.65)
+    float sideU = mix(uv.x, 1.0 - uv.x, step(uSideDir, 0.0));
+    float armMaskSide = (1.0 - smoothstep(0.24, 0.35, sideU))
                       * smoothstep(0.22, 0.32, uv.y)
                       * (1.0 - smoothstep(0.64, 0.72, uv.y));
-    float handTipMaskSide = (1.0 - smoothstep(0.14, 0.28, uv.x)) * armMaskSide;
+    float handTipMaskSide = (1.0 - smoothstep(0.14, 0.28, sideU)) * armMaskSide;
 
     // Seat 2 (Tsukiyo): surgical arm-only mask (excludes obi/bodice u>=0.36 & white skirt v<=0.32!)
     float armMaskFront = (1.0 - smoothstep(0.325, 0.355, uv.x))
@@ -334,11 +363,10 @@ const live2dMeldVertex = /* glsl */ `
     float sweepYFront = (0.036 * armMaskFront + 0.018 * handTipMaskFront - abs(uSweep) * 0.012 * handTipMaskFront) * uSize.y;
     float sweepZFront = (0.42 + max(0.0, uSweep) * 0.78) * armMaskFront + (0.36 + max(0.0, uSweep) * 0.42) * handTipMaskFront;
 
-    // Seat 1 (right-side Kohaku): pull right arm decisively RIGHTWARD (+X back toward right rail)
-    // and UP-BACK (-Z / +Y along right rail into her top-right meld corner!) — NEVER forward into table center!
-    float sweepXSide = uSweep * (0.092 * armMaskSide + 0.068 * handTipMaskSide) * uSize.x;
+    // Side seats: pull table-side arm cleanly back toward her meld rail & meld corner!
+    float sweepXSide = uSideDir * uSweep * (0.092 * armMaskSide + 0.068 * handTipMaskSide) * uSize.x;
     float sweepYSide = (0.022 * armMaskSide + max(0.0, uSweep) * 0.044 * handTipMaskSide) * uSize.y;
-    float sweepZSide = (0.16 - max(0.0, uSweep) * 0.62) * armMaskSide;
+    float sweepZSide = (0.16 - max(0.0, uSweep) * 0.62 * uSideDir) * armMaskSide;
 
     p.x += mix(sweepXFront, sweepXSide, uSideSeat);
     p.y += mix(sweepYFront, sweepYSide, uSideSeat);
@@ -384,6 +412,7 @@ const live2dWaveVertex = /* glsl */ `
   uniform vec2 uSize;
   uniform vec2 uNeck;
   uniform vec2 uWavePivot;
+  uniform float uSideDir;    // +1 = waving hand on viewer-left (Seat 1), -1 = viewer-right (Seat 3)
   uniform float uTwinTails;
 
   varying vec2 vUv;
@@ -409,11 +438,12 @@ const live2dWaveVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * 0.22;
 
-    // Raised waving open hand & upper forearm zone (viewer-left, around & above wrist pivot)
-    float handZone = (1.0 - smoothstep(0.24, 0.31, uv.x))
+    // Raised waving open hand & upper forearm zone (mirrored automatically via uSideDir!)
+    float waveU = mix(uv.x, 1.0 - uv.x, step(uSideDir, 0.0));
+    float handZone = (1.0 - smoothstep(0.24, 0.31, waveU))
                    * smoothstep(uWavePivot.y - 0.04, uWavePivot.y + 0.04, uv.y)
                    * (1.0 - smoothstep(0.72, 0.80, uv.y));
-    p = rotateAround(p, waveP, uWaveAngle * handZone);
+    p = rotateAround(p, waveP, uWaveAngle * uSideDir * handZone);
     pos.z += 0.12 * handZone;
 
     // Breathing & joyful bounce
@@ -851,8 +881,11 @@ export async function createLive2DPuppet(seat, options = {}) {
   const bottomFade = options.bottomFade ?? 0;
   const isPreview = Boolean(options.preview);
   const isRightSeat = !isPreview && seat === 1;
-  const tableClipVal = (!isPreview && (seat === 1 || seat === 3)) ? 1.0 : 0.0;
-  const sideSeatVal = isRightSeat ? 1.0 : 0.0;
+  const isLeftSeat = !isPreview && seat === 3;
+  const isSideSeat = isRightSeat || isLeftSeat;
+  const tableClipVal = isSideSeat ? 1.0 : 0.0;
+  const sideSeatVal = isSideSeat ? 1.0 : 0.0;
+  const sideDirVal = seat === 3 ? -1.0 : 1.0;
   const faceRectVec = new Vector4(meta.faceRect.u0, meta.faceRect.v0, meta.faceRect.u1, meta.faceRect.v1);
 
   // 1. Seated Idle / Wave / Call Body Layer
@@ -935,6 +968,7 @@ export async function createLive2DPuppet(seat, options = {}) {
         uDrop: { value: 0 },
         uPushScale: { value: isPreview ? 0.14 : 0.10 },
         uSideSeat: { value: sideSeatVal },
+        uSideDir: { value: sideDirVal },
         uBlink: { value: 0 },
         uCall: { value: 0 },
         uHappy: { value: 0 },
@@ -977,6 +1011,7 @@ export async function createLive2DPuppet(seat, options = {}) {
         uHaloFloat: { value: 0 },
         uSweep: { value: 0 },
         uSideSeat: { value: sideSeatVal },
+        uSideDir: { value: sideDirVal },
         uBlink: { value: 0 },
         uCall: { value: 0 },
         uHappy: { value: 0 },
@@ -1086,7 +1121,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       celebShadowMesh.name = "Live2D_CelebShadow_" + cfg.id;
       // Compensate group.rotation.x (-0.06) so the shadow decal sits flat on floorLevel (-4.15)
       celebShadowMesh.rotation.x = -Math.PI * 0.5 + 0.06;
-      const yaw = cfg.tableYaw ?? -0.44;
+      const yaw = cfg.tableYaw ?? (seat === 3 ? 0.44 : -0.44);
       const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
       const wx = cfg.celebWorldX ?? 0;
       const wz = cfg.celebWorldZ ?? 0;
@@ -1130,6 +1165,7 @@ export async function createLive2DPuppet(seat, options = {}) {
         uSize: { value: new Vector2(width, height) },
         uNeck: { value: new Vector2(...meta.pivots.neck) },
         uWavePivot: { value: new Vector2(...wavePivot) },
+        uSideDir: { value: sideDirVal },
         uTwinTails: { value: cfg.hairStyle === "twintails" ? 1.0 : 0.0 },
         uTint: { value: tintColor },
         uBottomFade: { value: bottomFade },
@@ -1607,30 +1643,31 @@ export async function createLive2DPuppet(seat, options = {}) {
     const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
     const jumpLiftY = jumpArcY * (isPreview ? 0.40 : (cfg.celebJumpY ?? (hasPoses ? 1.02 : 0.85)));
 
-    if (isRightSeat) {
+    if (isSideSeat) {
       // Convert desired world-space displacements (wx, wz) cleanly into rig-local coords under tableYaw
-      const yaw = cfg.tableYaw ?? -0.44;
+      const dir = isRightSeat ? 1 : -1;
+      const yaw = cfg.tableYaw ?? (dir * -0.44);
       const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
       const toLocalX = (wx, wz) => wx * cosY - wz * sinY;
       const toLocalZ = (wx, wz) => wx * sinY + wz * cosY;
 
-      // Seat 1 Discard: gentle rise above standing wall, smooth natural lean forward (-X) toward river
-      // with slight rightward poise (-Z), keeping her straight outstretched right arm cleanly ABOVE all tiles!
+      // Side-Seat Discard: gentle rise above standing wall, smooth natural lean toward river
+      // (Seat 1: -X/-Z; Seat 3: +X/+Z), keeping outstretched arm cleanly ABOVE all standing tiles!
       const dLiftY = discardStand * 0.26;
-      const dWorldX = -discardPush * 0.44;
-      const dWorldZ = -discardPush * 0.18;
+      const dWorldX = -dir * discardPush * 0.44;
+      const dWorldZ = -dir * discardPush * 0.18;
 
-      // Seat 1 Meld (吃/碰/槓 向右拉): gather near hand then pull decisively RIGHTWARD (+X back to right rail)
-      // AND sweep smoothly to HER RIGHT (-Z toward her top-right meld corner!)
+      // Side-Seat Meld (吃/碰/槓): gather near center then pull decisively back toward her meld rail
+      // AND sweep smoothly into her own meld corner (Seat 1: top-right -Z; Seat 3: bottom-left +Z)!
       const mLiftY = meldStand * 0.30;
       const mPullPos = Math.max(0, meldSweep);
       const mGather = Math.max(0, -meldSweep);
-      const mWorldX = -mGather * 0.55 + mPullPos * 0.44;
-      const mWorldZ = mGather * 0.42 - mPullPos * 1.25;
+      const mWorldX = dir * (-mGather * 0.55 + mPullPos * 0.44);
+      const mWorldZ = dir * (mGather * 0.42 - mPullPos * 1.25);
 
-      // Seat 1 Celebration jump: step into the open right-side floor space (where chair slid back)
-      // and hop joyfully on the spot (原地跳幾下), completely outside the table & revealed tiles!
-      const cWorldX = celebAlpha * (cfg.celebWorldX ?? 1.78);
+      // Side-Seat Celebration jump: step into the open side floor space (where chair slid back)
+      // and hop joyfully on the spot, completely outside the table & revealed tiles!
+      const cWorldX = celebAlpha * (cfg.celebWorldX ?? (dir * 1.78));
       const cWorldZ = celebAlpha * (cfg.celebWorldZ ?? -1.18);
 
       const totalWX = dWorldX + mWorldX + cWorldX;
@@ -1640,7 +1677,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       rig.position.y = dLiftY + mLiftY + crouchY + jumpLiftY;
       rig.position.z = toLocalZ(totalWX, totalWZ);
       rig.rotation.x = discardDrop * 0.05 + meldStand * 0.03;
-      rig.rotation.z = jumpTilt + discardPush * 0.035 - mPullPos * 0.045;
+      rig.rotation.z = jumpTilt + dir * (discardPush * 0.035 - mPullPos * 0.045);
     } else {
       // Keep Seat 2's torso, obi & white skirt strictly BEHIND the far table rim (-7.78) & standing wall (-6.43)!
       // Only her right forearm & hand reach smoothly OVER the standing tiles via the surgical arm-only vertex mask!
@@ -1777,10 +1814,10 @@ export async function createLive2DPuppet(seat, options = {}) {
       const uDrop = ud.uDrop.value;
       let px = (handTip[0] - 0.5) * width;
       let py = (handTip[1] - 0.5) * height;
-      if (isRightSeat) {
+      if (isSideSeat) {
         const liftYSide = (0.020 + 0.010) * height;
         const dropYSide = -0.014 * height * uDrop;
-        const extendXSide = -(0.052 + 0.036) * width * uPush;
+        const extendXSide = -sideDirVal * (0.052 + 0.036) * width * uPush;
         const pushZSide = (0.045 + 0.030) * height * uPush;
         px += extendXSide;
         py += liftYSide + dropYSide;

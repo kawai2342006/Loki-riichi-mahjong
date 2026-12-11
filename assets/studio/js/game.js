@@ -1171,7 +1171,7 @@ const StudioWin = (() => {
 (() => {
   "use strict";
   const {icon,tile,back}=Art,{type,key,name,seat,WINDS,NUM}=MJ;
-  const $=s=>document.querySelector(s),relPos=["自家","下家","對家","上家"],pos=["自家","琥珀","知更鳥","上家"];
+  const $=s=>document.querySelector(s),relPos=["自家","下家","對家","上家"],pos=["自家","琥珀","知更鳥","西斯妮"];
   const characterArt=(()=>{
     try{return JSON.parse($("#seat-character-art")?.textContent??"{}")??{};}
     catch{return {};}
@@ -2912,7 +2912,7 @@ const StudioWin = (() => {
     modal="win-effect";
     winEffect.play(StudioWin.presentation(r,q,winHand(q,true),indicators,pos));
   }
-  const illustratedCharacters=["櫻","琥珀","知更鳥","青葉"];
+  const illustratedCharacters=["櫻","琥珀","知更鳥","西斯妮"];
   function characterPreviewMarkup(){
     const seat=Number($("#test-seat").value);
     const live2dBtns=(seat===1 || seat===2)

@@ -259,9 +259,9 @@ export function makeParlorRoom(onLoad) {
   for (let seat = 1; seat <= 3; seat++) {
     const [baseX, , baseZ] = parlorSeatPositions[seat];
     const angle = parlorSeatAngles[seat];
-    const homeX = seat === 1 ? 9.95 : baseX;
-    const homeZ = seat === 1 ? -0.35 : baseZ;
-    const homeY = seat === 1 ? -0.22 : 0;
+    const homeX = seat === 1 ? 9.95 : seat === 3 ? -9.95 : baseX;
+    const homeZ = (seat === 1 || seat === 3) ? -0.35 : baseZ;
+    const homeY = (seat === 1 || seat === 3) ? -0.22 : 0;
 
     const chairBatches = new Map();
     const chairPart = (material, dx, y, dz, width, height, depth) => {
