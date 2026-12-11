@@ -50,5 +50,10 @@
   "celebratePose": {
     "haloY": 0.84,
     "aspect": 0.75
+  },
+  "hasCelebrateStand": true,
+  "celebrateStandPose": {
+    "footY": 0.0304,
+    "aspect": 0.75
   }
 }

@@ -9,9 +9,10 @@ export const live2dCast = {
   1: {
     id: "kohaku",
     basePath: "./assets/studio/live2d/kohaku/",
-    version: "20261211-v5",
+    version: "20261211-v8",
     hasPoseSprites: true,
     hasWavePose: true,
+    hasCelebrateStand: true,
     hasArmLayers: false,
     hairStyle: "twintails",
     // Right-side seat: seated HIGHER & CENTERED cleanly behind her standing wall,
@@ -22,10 +23,11 @@ export const live2dCast = {
     seatZOffset: -1.30,
     tableYaw: -0.44,
     // Grounded full-body celebration in the open right-side floor space (chair slides back out of the way!):
-    // Matches seated head/torso proportions (~1:1) and hops rhythmically on the floor (原地跳幾下) instead of flying over the table!
-    celebScale: 1.32,
-    celebCenterY: 2.84,
-    celebJumpY: 1.05,
+    // Stands firmly with BOTH feet on the floor -> crouches -> springs into \o/ mid-air pose -> lands on both feet (x3)!
+    celebScale: 1.24,
+    celebStandCenterY: 3.12,
+    celebCenterY: 3.88,
+    celebJumpY: 0.86,
     celebWorldX: 1.78,
     celebWorldZ: -1.18,
     celebYawDelta: 0.54,
@@ -450,6 +452,46 @@ const live2dCelebrateVertex = /* glsl */ `
   }
 `;
 
+// Dedicated vertex shader for the Grounded Standing / Anticipation-Crouch / Landing Pose (pose-celebrate-stand.webp)
+// Anchors squash-and-stretch strictly to her planted shoe soles (uFootY) so BOTH feet stay glued flat on the floor!
+const live2dCelebrateStandVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uSquash;     // 0..1 anticipation crouch / landing cushion (feet stay planted on floor!)
+  uniform float uStretch;    // 0..1 crisp upward takeoff stretch right before springing into air!
+  uniform float uCheerWave;  // -1..1 energetic arm/hair bounce
+  uniform vec2 uSize;
+  uniform float uFootY;      // UV.y of planted shoe soles
+
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    vec2 p = pos.xy;
+
+    float centerDist = abs(uv.x - 0.5);
+    vec2 footP = vec2(0.0, (uFootY - 0.5) * uSize.y);
+    vec2 d = p - footP;
+
+    // Foot-anchored elastic crouch & takeoff stretch (soles at uFootY move 0.0!)
+    float aboveFeet = smoothstep(uFootY - 0.01, uFootY + 0.06, uv.y);
+    float sY = mix(1.0, 1.0 - uSquash * 0.115 + uStretch * 0.075, aboveFeet);
+    float sX = mix(1.0, 1.0 + uSquash * 0.070 - uStretch * 0.042, aboveFeet);
+    p = footP + vec2(d.x * sX, d.y * sY);
+
+    // Energetic arm swing-up anticipation & bouncy twin-tail settle
+    float armZone = smoothstep(0.16, 0.34, centerDist) * smoothstep(0.42, 0.62, uv.y) * (1.0 - smoothstep(0.76, 0.86, uv.y));
+    p.y += (uStretch * 0.045 - uSquash * 0.025 + uCheerWave * 0.012) * uSize.y * armZone;
+
+    float hairSkirt = smoothstep(0.14, 0.30, centerDist) * smoothstep(0.24, 0.44, uv.y) * (1.0 - smoothstep(0.64, 0.78, uv.y));
+    float sway = sin(uTime * 7.5 - uv.y * 5.0 + sign(uv.x - 0.5)) * 0.014;
+    p.x += (sway + sign(uv.x - 0.5) * uSquash * 0.020) * uSize.x * hairSkirt;
+
+    pos.xy = p;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
 // Unified arm vertex shader for seated Wave & Meld Call gestures (arm-r.webp & arm-l.webp)
 const live2dArmVertex = /* glsl */ `
   uniform float uSide;
@@ -722,6 +764,7 @@ export async function createLive2DPuppet(seat, options = {}) {
 
   const hasPoses = cfg.hasPoseSprites !== false && meta.hasPoseSprites !== false;
   const hasWavePose = Boolean(cfg.hasWavePose && meta.hasWavePose);
+  const hasCelebrateStand = Boolean(cfg.hasCelebrateStand && meta.hasCelebrateStand);
   const hasArmLayers = cfg.hasArmLayers !== false && Boolean(meta.armR && meta.armL);
   const loader = new TextureLoader();
   const baseLoads = [
@@ -746,7 +789,10 @@ export async function createLive2DPuppet(seat, options = {}) {
   const waveLoads = hasWavePose
     ? [loadTexture(loader, cfg.basePath + "pose-wave.webp" + query)]
     : [];
-  const loaded = await Promise.all([...baseLoads, ...armLoads, ...poseLoads, ...waveLoads]);
+  const standLoads = hasCelebrateStand
+    ? [loadTexture(loader, cfg.basePath + "pose-celebrate-stand.webp" + query)]
+    : [];
+  const loaded = await Promise.all([...baseLoads, ...armLoads, ...poseLoads, ...waveLoads, ...standLoads]);
   let cursor = 0;
   const baseMap = loaded[cursor++];
   const blinkMap = loaded[cursor++];
@@ -758,6 +804,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const meldMap = hasPoses ? loaded[cursor++] : null;
   const celebrateMap = hasPoses ? loaded[cursor++] : null;
   const waveMap = hasWavePose ? loaded[cursor++] : null;
+  const celebrateStandMap = hasCelebrateStand ? loaded[cursor++] : null;
 
   const height = options.height ?? cfg.tableHeight;
   const width = height * meta.aspect;
@@ -820,6 +867,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   let meldGeometry = null, meldMaterial = null, meldMesh = null;
   let waveGeometry = null, waveMaterial = null, waveMesh = null;
   let celebrateGeometry = null, celebrateMaterial = null, celebrateMesh = null;
+  let celebrateStandGeometry = null, celebrateStandMaterial = null, celebrateStandMesh = null;
   let celebShadowGeometry = null, celebShadowMaterial = null, celebShadowMesh = null;
 
   if (hasPoses) {
@@ -944,6 +992,46 @@ export async function createLive2DPuppet(seat, options = {}) {
     celebrateMesh.renderOrder = 3;
     celebrateMesh.visible = false;
 
+    if (hasCelebrateStand) {
+      const standAspect = meta.celebrateStandPose?.aspect ?? meta.celebratePose?.aspect ?? meta.aspect;
+      const standHeight = celebHeight;
+      const standWidth = standHeight * standAspect;
+      celebrateStandGeometry = new PlaneGeometry(standWidth, standHeight, 48, 64);
+      celebrateStandMaterial = new ShaderMaterial({
+        name: "Live2D CelebrateStand · " + cfg.id,
+        transparent: true,
+        depthWrite: false,
+        depthTest: !(cfg.celebNoDepthClip && !isPreview),
+        side: DoubleSide,
+        toneMapped: false,
+        vertexShader: live2dCelebrateStandVertex,
+        fragmentShader: live2dSimpleFragment,
+        uniforms: {
+          uMap: { value: celebrateStandMap },
+          uTime: { value: 0 },
+          uSquash: { value: 0 },
+          uStretch: { value: 0 },
+          uCheerWave: { value: 0 },
+          uSize: { value: new Vector2(standWidth, standHeight) },
+          uFootY: { value: meta.celebrateStandPose?.footY ?? 0.065 },
+          uTint: { value: tintColor },
+          uOpacity: { value: 0.0 }
+        }
+      });
+      celebrateStandMesh = new Mesh(celebrateStandGeometry, celebrateStandMaterial);
+      celebrateStandMesh.name = "Live2D_CelebrateStand_" + cfg.id;
+      celebrateStandMesh.position.y = isPreview
+        ? standHeight * 0.5 + 0.04
+        : (cfg.celebStandCenterY ?? cfg.celebCenterY ?? height * 0.54);
+      if (!isPreview && cfg.celebYawDelta) {
+        celebrateStandMesh.rotation.y = cfg.celebYawDelta;
+        // Compensate group.rotation.x (-0.06) so both standing red shoes stay 100% level on the floor!
+        celebrateStandMesh.rotation.x = 0.06;
+      }
+      celebrateStandMesh.renderOrder = 3;
+      celebrateStandMesh.visible = false;
+    }
+
     if (!isPreview && cfg.celebGrounded) {
       celebShadowGeometry = new PlaneGeometry(3.4, 1.9);
       celebShadowMaterial = new MeshBasicMaterial({
@@ -1021,6 +1109,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   rig.add(bodyMesh);
   if (armR && armL) rig.add(armR.mesh, armL.mesh);
   if (hasPoses) rig.add(discardMesh, meldMesh, celebrateMesh);
+  if (celebrateStandMesh) rig.add(celebrateStandMesh);
   if (hasWavePose) rig.add(waveMesh);
 
   const group = new Group();
@@ -1121,9 +1210,9 @@ export async function createLive2DPuppet(seat, options = {}) {
       return;
     }
     if (kind === "reveal") {
-      // Jump into full-body \o/ celebration RIGHT AFTER her 14 winning tiles finish flipping open!
+      // Jump into full-body celebration RIGHT AFTER her 14 winning tiles finish flipping open!
       state.cue = null;
-      triggerCelebrate(2.35, null, 0.36);
+      triggerCelebrate(hasCelebrateStand ? 2.85 : 2.35, null, 0.36);
       return;
     }
     state.cue = { kind, elapsed: 0, duration: Math.max(0.28, (durationMs ?? 550) / 1000) };
@@ -1145,6 +1234,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     const um = meldMaterial?.uniforms ?? null;
     const uw = waveMaterial?.uniforms ?? null;
     const uc = celebrateMaterial?.uniforms ?? null;
+    const ucs = celebrateStandMaterial?.uniforms ?? null;
     const ur = armR?.material.uniforms ?? null;
     const ul = armL?.material.uniforms ?? null;
 
@@ -1259,10 +1349,14 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
-    // 4. Full-Body Mid-Air \o/ Jumping Celebration (triggers AFTER hand flips open!)
+    // 4. Full-Body Celebration (Seat 1: Stand on both feet -> Crouch -> Spring into \o/ Jump -> Land on both feet x3!)
     let preRevealSmile = 0;
     let crouchDip = 0;
-    let celebAlpha = 0;
+    let celebPresence = 0;   // 0..1 overall celebration pose active (seated -> standing/jumping on floor)
+    let celebStandMix = 0;   // 0..1 blend weight for grounded standing/landing pose (pose-celebrate-stand.webp)
+    let celebAirMix = 0;     // 0..1 blend weight for mid-air \o/ jump pose (pose-celebrate.webp)
+    let standSquash = 0;     // 0..1 foot-anchored crouch / landing cushion
+    let standStretch = 0;    // 0..1 crisp upward takeoff stretch
     let jumpArcY = 0;
     let hopPhase = 0;
     let jumpTilt = 0;
@@ -1271,7 +1365,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       state.celebrateTimer += step;
       const elapsedSince = state.celebrateTimer;
       if (elapsedSince < state.celebrateDelay) {
-        // Seated bright smile while 14 tiles flip open
+        // Seated bright smile while 14 tiles flip open (& chair slides back!)
         preRevealSmile = MathUtils.smoothstep(elapsedSince, 0.0, Math.max(0.10, state.celebrateDelay * 0.65));
       } else {
         const c = elapsedSince - state.celebrateDelay;
@@ -1282,25 +1376,95 @@ export async function createLive2DPuppet(seat, options = {}) {
           const cb = state.onCelebrateDone;
           state.onCelebrateDone = null;
           cb?.();
+        } else if (hasCelebrateStand && cfg.celebGrounded && !isPreview) {
+          // Natural continuous grounded 2-frame jump choreography (企定地下 → 微蹲起跳 → 凌空\o/慶祝 → 雙腳落地再連跳):
+          //   0.00..0.34s: Step cleanly onto right floor with BOTH feet planted, smile & anticipation crouch
+          //   0.34..2.44s: 3 crisp continuous jumps (each 0.70s: crouch -> takeoff -> \o/ apex -> descend -> foot land)
+          //   2.44..dur : Happy grounded landing hold, then smoothly return to chair
+          const standInEnd = 0.34;
+          const jumpsEnd = Math.max(standInEnd + 1.5, dur - 0.38);
+          const fadeIn = MathUtils.smoothstep(c, 0.0, 0.14);
+          const fadeOut = 1.0 - MathUtils.smoothstep(c, dur - 0.22, dur);
+          celebPresence = fadeIn * fadeOut;
+
+          if (c < standInEnd) {
+            // Stand firmly with both feet planted on floor, then gather into anticipation crouch before Hop #1
+            celebStandMix = 1.0;
+            celebAirMix = 0.0;
+            standSquash = MathUtils.smoothstep(c, 0.14, 0.30);
+            standStretch = MathUtils.smoothstep(c, 0.30, standInEnd) * 0.7;
+            jumpArcY = 0;
+            hopPhase = 0;
+          } else if (c < jumpsEnd) {
+            const jDur = jumpsEnd - standInEnd;
+            const hopCount = 3.0;
+            const jp = (c - standInEnd) / jDur;
+            const hopT = (jp * hopCount) % 1.0;
+            const hopIndex = Math.floor(jp * hopCount);
+
+            if (hopT < 0.16) {
+              // Planted feet anticipation crouch on the floor
+              const p = hopT / 0.16;
+              celebStandMix = 1.0;
+              celebAirMix = 0.0;
+              standSquash = Math.sin(p * Math.PI) * 0.95;
+              standStretch = MathUtils.smoothstep(p, 0.72, 1.0) * 0.75;
+              hopPhase = 0;
+              jumpArcY = 0;
+            } else if (hopT < 0.86) {
+              // Takeoff -> Airborne \o/ celebration -> Descent back to feet
+              const airU = (hopT - 0.16) / 0.70;
+              hopPhase = 4.0 * airU * (1.0 - airU);
+              jumpArcY = hopPhase;
+              // Snappy natural transition: stand -> \o/ mid-air on takeoff, \o/ mid-air -> stand right before touchdown
+              const toAir = MathUtils.smoothstep(airU, 0.0, 0.16);
+              const toLand = 1.0 - MathUtils.smoothstep(airU, 0.82, 0.98);
+              celebAirMix = toAir * toLand;
+              celebStandMix = 1.0 - celebAirMix;
+              standStretch = (1.0 - toAir) * 0.85 + (1.0 - toLand) * 0.45;
+              standSquash = 0;
+              const tiltDir = hopIndex % 2 === 0 ? 1.0 : -1.0;
+              jumpTilt = tiltDir * hopPhase * 0.065 * celebAirMix;
+            } else {
+              // Crisp grounded touchdown cushion on BOTH feet!
+              const p = (hopT - 0.86) / 0.14;
+              celebStandMix = 1.0;
+              celebAirMix = 0.0;
+              standSquash = Math.sin(p * Math.PI) * 0.90;
+              standStretch = 0;
+              hopPhase = 0;
+              jumpArcY = 0;
+            }
+            cheerWave = Math.sin((c - standInEnd) * 11.0);
+          } else {
+            // Happy grounded landing settle on both feet before returning smoothly to chair
+            const lp = (c - jumpsEnd) / Math.max(0.08, dur - jumpsEnd);
+            celebStandMix = 1.0;
+            celebAirMix = 0.0;
+            standSquash = Math.sin(Math.min(1.0, lp * 2.5) * Math.PI) * 0.65;
+            hopPhase = 0;
+            jumpArcY = 0;
+            cheerWave = Math.sin(c * 8.0) * (1.0 - lp);
+          }
         } else if (c < 0.11) {
           // Cute quick anticipation crouch before springing into the air!
           const p = c / 0.11;
           preRevealSmile = 1.0;
           crouchDip = Math.sin(p * Math.PI) * 1.0;
         } else {
-          // Airborne full-body \o/ joy jump! (3 lively rhythmic hops!)
+          // Single-pose airborne full-body \o/ joy jump (Seat 2 Robin & preview fallback)
           const airDur = Math.max(0.6, dur - 0.11);
           const ac = c - 0.11;
           const airP = ac / airDur;
           const fadeIn = MathUtils.smoothstep(ac, 0.0, 0.08);
           const fadeOut = 1.0 - MathUtils.smoothstep(airP, 0.86, 1.0);
-          celebAlpha = fadeIn * fadeOut;
+          celebPresence = fadeIn * fadeOut;
+          celebAirMix = 1.0;
+          celebStandMix = 0.0;
 
-          // 3 energetic bouncy parabolic hops!
           const hopCount = 3.0;
           const hopT = (airP * hopCount) % 1.0;
           if (cfg.celebGrounded && !isPreview) {
-            // Grounded floor hopping (原地跳三下): brief landing cushion (0..0.16) then crisp bounce off floor (0.16..1.0)!
             if (hopT < 0.16) {
               hopPhase = 0.0;
               crouchDip = Math.sin((hopT / 0.16) * Math.PI) * 0.42;
@@ -1310,19 +1474,18 @@ export async function createLive2DPuppet(seat, options = {}) {
             }
             jumpArcY = hopPhase * fadeIn * fadeOut;
           } else {
-            // Parabolic jump arc 4*t*(1-t) stays crisp & airborne for Seat 2 behind table!
             hopPhase = 4.0 * hopT * (1.0 - hopT);
             const baseAir = MathUtils.smoothstep(ac, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(airP, 0.82, 1.0));
             jumpArcY = baseAir * (0.52 + 0.48 * hopPhase);
           }
-          // Playful alternating left/right joy tilt on each jump!
           const hopIndex = Math.floor(airP * hopCount);
           const tiltDir = hopIndex % 2 === 0 ? 1.0 : -1.0;
           jumpTilt = tiltDir * hopPhase * (cfg.celebGrounded ? 0.065 : 0.085) * fadeOut;
-          cheerWave = Math.sin(ac * 11.0) * celebAlpha;
+          cheerWave = Math.sin(ac * 11.0) * celebPresence;
         }
       }
     }
+    const celebAlpha = celebPresence;
 
     // 5. Other Gameplay Call Cues (吃 / 碰 / 槓 / 摸牌 / pre-reveal 自摸・榮和 smile)
     let targetCall = discardCall;
@@ -1387,7 +1550,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     const waveOpacity = hasWavePose ? waveAlpha * (1.0 - celebAlpha) * (1.0 - discardAlpha) * (1.0 - meldAlpha) : 0;
     const discardOpacity = hasPoses ? discardAlpha * (1.0 - celebAlpha) * (1.0 - meldAlpha) : 0;
     const meldOpacity = hasPoses ? meldAlpha * (1.0 - celebAlpha) : 0;
-    const celebOpacity = hasPoses ? celebAlpha : 0;
+    const celebAirOpacity = hasPoses ? celebAlpha * celebAirMix : 0;
+    const celebStandOpacity = hasCelebrateStand ? celebAlpha * celebStandMix : 0;
+    const celebTotalOpacity = Math.max(celebAirOpacity, celebStandOpacity);
 
     bodyMesh.visible = seatedOpacity > 0.005;
     if (armR) armR.mesh.visible = seatedOpacity > 0.005;
@@ -1395,7 +1560,8 @@ export async function createLive2DPuppet(seat, options = {}) {
     if (waveMesh) waveMesh.visible = waveOpacity > 0.005;
     if (discardMesh) discardMesh.visible = discardOpacity > 0.005;
     if (meldMesh) meldMesh.visible = meldOpacity > 0.005;
-    if (celebrateMesh) celebrateMesh.visible = celebOpacity > 0.005;
+    if (celebrateMesh) celebrateMesh.visible = celebAirOpacity > 0.005;
+    if (celebrateStandMesh) celebrateStandMesh.visible = celebStandOpacity > 0.005;
 
     // Whole-character rig motion (seat-aware world directions so side seats NEVER slide along wrong axes!)
     const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
@@ -1540,14 +1706,21 @@ export async function createLive2DPuppet(seat, options = {}) {
       uc.uTime.value = t;
       uc.uHopPhase.value = hopPhase;
       uc.uCheerWave.value = cheerWave;
-      uc.uOpacity.value = celebOpacity;
+      uc.uOpacity.value = celebAirOpacity;
+    }
+    if (ucs) {
+      ucs.uTime.value = t;
+      ucs.uSquash.value = standSquash;
+      ucs.uStretch.value = standStretch;
+      ucs.uCheerWave.value = cheerWave;
+      ucs.uOpacity.value = celebStandOpacity;
     }
     if (celebShadowMesh && celebShadowMaterial) {
-      celebShadowMesh.visible = celebOpacity > 0.01;
+      celebShadowMesh.visible = celebTotalOpacity > 0.01;
       // Shadow sharpens & widens when feet land on floor, softens & shrinks at peak of each hop!
-      const sScale = 1.0 - hopPhase * 0.28;
+      const sScale = 1.0 + standSquash * 0.08 - hopPhase * 0.28;
       celebShadowMesh.scale.set(sScale, sScale, 1);
-      celebShadowMaterial.opacity = celebOpacity * (0.62 - hopPhase * 0.28);
+      celebShadowMaterial.opacity = celebTotalOpacity * (0.64 - hopPhase * 0.30);
     }
   }
 
@@ -1620,6 +1793,8 @@ export async function createLive2DPuppet(seat, options = {}) {
     waveMaterial?.dispose();
     celebrateGeometry?.dispose();
     celebrateMaterial?.dispose();
+    celebrateStandGeometry?.dispose();
+    celebrateStandMaterial?.dispose();
     celebShadowGeometry?.dispose();
     celebShadowMaterial?.map?.dispose();
     celebShadowMaterial?.dispose();
@@ -1637,6 +1812,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     meldMap?.dispose();
     waveMap?.dispose();
     celebrateMap?.dispose();
+    celebrateStandMap?.dispose();
   }
 
   return {
