@@ -473,19 +473,19 @@ const live2dCelebrateStandVertex = /* glsl */ `
     vec2 footP = vec2(0.0, (uFootY - 0.5) * uSize.y);
     vec2 d = p - footP;
 
-    // Foot-anchored elastic crouch & takeoff stretch (soles at uFootY move 0.0!)
+    // Subtle, natural foot-anchored knee dip & takeoff lift (soles at uFootY stay planted; zero rubbery jitter!)
     float aboveFeet = smoothstep(uFootY - 0.01, uFootY + 0.06, uv.y);
-    float sY = mix(1.0, 1.0 - uSquash * 0.115 + uStretch * 0.075, aboveFeet);
-    float sX = mix(1.0, 1.0 + uSquash * 0.070 - uStretch * 0.042, aboveFeet);
+    float sY = mix(1.0, 1.0 - uSquash * 0.036 + uStretch * 0.024, aboveFeet);
+    float sX = mix(1.0, 1.0 + uSquash * 0.018 - uStretch * 0.012, aboveFeet);
     p = footP + vec2(d.x * sX, d.y * sY);
 
-    // Energetic arm swing-up anticipation & bouncy twin-tail settle
+    // Gentle natural arm lift & soft hair follow-through (no rapid shaking)
     float armZone = smoothstep(0.16, 0.34, centerDist) * smoothstep(0.42, 0.62, uv.y) * (1.0 - smoothstep(0.76, 0.86, uv.y));
-    p.y += (uStretch * 0.045 - uSquash * 0.025 + uCheerWave * 0.012) * uSize.y * armZone;
+    p.y += (uStretch * 0.020 - uSquash * 0.008) * uSize.y * armZone;
 
     float hairSkirt = smoothstep(0.14, 0.30, centerDist) * smoothstep(0.24, 0.44, uv.y) * (1.0 - smoothstep(0.64, 0.78, uv.y));
-    float sway = sin(uTime * 7.5 - uv.y * 5.0 + sign(uv.x - 0.5)) * 0.014;
-    p.x += (sway + sign(uv.x - 0.5) * uSquash * 0.020) * uSize.x * hairSkirt;
+    float sway = sin(uTime * 3.6 - uv.y * 4.0 + sign(uv.x - 0.5)) * 0.006;
+    p.x += (sway + sign(uv.x - 0.5) * uSquash * 0.006) * uSize.x * hairSkirt;
 
     pos.xy = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
@@ -1377,22 +1377,22 @@ export async function createLive2DPuppet(seat, options = {}) {
           state.onCelebrateDone = null;
           cb?.();
         } else if (hasCelebrateStand && cfg.celebGrounded && !isPreview) {
-          // Natural continuous grounded 2-frame jump choreography (企定地下 → 微蹲起跳 → 凌空\o/慶祝 → 雙腳落地再連跳):
-          //   0.00..0.34s: Step cleanly onto right floor with BOTH feet planted, smile & anticipation crouch
-          //   0.34..2.44s: 3 crisp continuous jumps (each 0.70s: crouch -> takeoff -> \o/ apex -> descend -> foot land)
-          //   2.44..dur : Happy grounded landing hold, then smoothly return to chair
-          const standInEnd = 0.34;
-          const jumpsEnd = Math.max(standInEnd + 1.5, dur - 0.38);
+          // Clean, natural continuous grounded 2-frame jump choreography (無多餘震動):
+          //   0.00..0.24s: Stand steadily on both feet on the right floor
+          //   0.24..2.44s: 3 crisp, natural jumps (single gentle knee-bend -> clean spring into \o/ -> smooth landing on both feet)
+          //   2.44..dur : Calm happy standing finish, then glide smoothly back to chair
+          const standInEnd = 0.24;
+          const jumpsEnd = Math.max(standInEnd + 1.5, dur - 0.36);
           const fadeIn = MathUtils.smoothstep(c, 0.0, 0.14);
           const fadeOut = 1.0 - MathUtils.smoothstep(c, dur - 0.22, dur);
           celebPresence = fadeIn * fadeOut;
 
           if (c < standInEnd) {
-            // Stand firmly with both feet planted on floor, then gather into anticipation crouch before Hop #1
+            // Stand cleanly on both feet with zero jitter before jumping
             celebStandMix = 1.0;
             celebAirMix = 0.0;
-            standSquash = MathUtils.smoothstep(c, 0.14, 0.30);
-            standStretch = MathUtils.smoothstep(c, 0.30, standInEnd) * 0.7;
+            standSquash = 0;
+            standStretch = 0;
             jumpArcY = 0;
             hopPhase = 0;
           } else if (c < jumpsEnd) {
@@ -1402,49 +1402,48 @@ export async function createLive2DPuppet(seat, options = {}) {
             const hopT = (jp * hopCount) % 1.0;
             const hopIndex = Math.floor(jp * hopCount);
 
-            if (hopT < 0.16) {
-              // Planted feet anticipation crouch on the floor
-              const p = hopT / 0.16;
+            if (hopT < 0.20) {
+              // Single gentle, smooth knee bend on the floor before takeoff (no double-bounce jitter!)
+              const p = hopT / 0.20;
               celebStandMix = 1.0;
               celebAirMix = 0.0;
-              standSquash = Math.sin(p * Math.PI) * 0.95;
-              standStretch = MathUtils.smoothstep(p, 0.72, 1.0) * 0.75;
+              standSquash = Math.sin(p * Math.PI) * 0.55;
+              standStretch = MathUtils.smoothstep(p, 0.78, 1.0) * 0.45;
               hopPhase = 0;
               jumpArcY = 0;
-            } else if (hopT < 0.86) {
-              // Takeoff -> Airborne \o/ celebration -> Descent back to feet
-              const airU = (hopT - 0.16) / 0.70;
+            } else if (hopT < 0.90) {
+              // Clean natural spring UP into \o/ celebration and smooth descent back onto feet
+              const airU = (hopT - 0.20) / 0.70;
               hopPhase = 4.0 * airU * (1.0 - airU);
               jumpArcY = hopPhase;
-              // Snappy natural transition: stand -> \o/ mid-air on takeoff, \o/ mid-air -> stand right before touchdown
               const toAir = MathUtils.smoothstep(airU, 0.0, 0.16);
               const toLand = 1.0 - MathUtils.smoothstep(airU, 0.82, 0.98);
               celebAirMix = toAir * toLand;
               celebStandMix = 1.0 - celebAirMix;
-              standStretch = (1.0 - toAir) * 0.85 + (1.0 - toLand) * 0.45;
+              standStretch = (1.0 - toAir) * 0.50;
               standSquash = 0;
               const tiltDir = hopIndex % 2 === 0 ? 1.0 : -1.0;
-              jumpTilt = tiltDir * hopPhase * 0.065 * celebAirMix;
+              jumpTilt = tiltDir * hopPhase * 0.055 * celebAirMix;
             } else {
-              // Crisp grounded touchdown cushion on BOTH feet!
-              const p = (hopT - 0.86) / 0.14;
+              // Clean steady foot plant flowing smoothly into the next jump (no duplicate squash!)
               celebStandMix = 1.0;
               celebAirMix = 0.0;
-              standSquash = Math.sin(p * Math.PI) * 0.90;
+              standSquash = 0;
               standStretch = 0;
               hopPhase = 0;
               jumpArcY = 0;
             }
-            cheerWave = Math.sin((c - standInEnd) * 11.0);
+            cheerWave = Math.sin((c - standInEnd) * 7.5);
           } else {
-            // Happy grounded landing settle on both feet before returning smoothly to chair
+            // Calm happy grounded standing finish before gliding smoothly back to chair
             const lp = (c - jumpsEnd) / Math.max(0.08, dur - jumpsEnd);
             celebStandMix = 1.0;
             celebAirMix = 0.0;
-            standSquash = Math.sin(Math.min(1.0, lp * 2.5) * Math.PI) * 0.65;
+            standSquash = Math.sin(Math.min(1.0, lp * 2.2) * Math.PI) * 0.28;
+            standStretch = 0;
             hopPhase = 0;
             jumpArcY = 0;
-            cheerWave = Math.sin(c * 8.0) * (1.0 - lp);
+            cheerWave = 0;
           }
         } else if (c < 0.11) {
           // Cute quick anticipation crouch before springing into the air!
