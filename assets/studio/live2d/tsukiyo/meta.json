@@ -106,5 +106,13 @@
       0.4140625
     ],
     "aspect": 0.75
+  },
+  "hasCelebrateStand": true,
+  "celebrateStandPose": {
+    "aspect": 0.75,
+    "heightRatio": 1.255,
+    "footY": 0.0182,
+    "haloY": 0.8394,
+    "haloTopV": 0.9392
   }
 }

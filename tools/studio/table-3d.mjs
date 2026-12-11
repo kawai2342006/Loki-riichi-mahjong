@@ -629,7 +629,7 @@ export class MahjongBoard {
     this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
       1: { x: 11.45, y: 0.15, z: 2.35 },
-      2: { x: 3.45, y: 1.92, z: -8.45 },
+      2: { x: 4.85, y: 1.50, z: -8.45 },
       3: { x: -10.96, y: 1.05, z: 1.45 }
     };
     for (const [seatText, point] of Object.entries(anchors)) {

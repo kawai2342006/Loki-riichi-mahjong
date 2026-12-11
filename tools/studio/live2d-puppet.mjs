@@ -37,15 +37,26 @@ export const live2dCast = {
   2: {
     id: "tsukiyo",
     basePath: "./assets/studio/live2d/tsukiyo/",
-    version: "20261210-v7",
+    version: "20261211-v8",
     hasPoseSprites: true,
     hasWavePose: false,
+    hasCelebrateStand: true,
     hasArmLayers: true,
     hairStyle: "flowing",
     // World-space dimensions when seated at the parlor table
     tableHeight: 8.15,
     shoulderWorldY: 1.32,
     seatZOffset: 0.14,
+    // 1:1 seated-scale grounded celebration behind Seat 2 (chair slides back out of the way!):
+    // Stands ready behind her seat -> gentle knee dip -> springs into \o/ jump -> lands smoothly (x3)!
+    celebScale: 1.24,
+    celebStandCenterY: 1.33,
+    celebCenterY: 2.56,
+    celebJumpY: 0.80,
+    celebWorldX: 0,
+    celebWorldZ: -0.24,
+    celebGrounded: true,
+    celebShadow: false,
     // Preview stage height
     previewHeight: 3.35
   }
@@ -443,9 +454,9 @@ const live2dCelebrateVertex = /* glsl */ `
     p.x += (billow + sign(uv.x - 0.5) * uHopPhase * 0.018) * uSize.x * hairSkirt;
     p.y -= uHopPhase * 0.020 * uSize.y * hairSkirt;
 
-    // Golden halo lifts joyfully with extra sparkle bounce
+    // Golden halo lifts joyfully with extra sparkle bounce (kept cleanly inside top viewport)
     float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.05, uv.y);
-    p.y += (0.018 + uHopPhase * 0.026) * uSize.y * haloZone;
+    p.y += (0.010 + uHopPhase * 0.012) * uSize.y * haloZone;
 
     pos.xy = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
@@ -459,8 +470,10 @@ const live2dCelebrateStandVertex = /* glsl */ `
   uniform float uSquash;     // 0..1 anticipation crouch / landing cushion (feet stay planted on floor!)
   uniform float uStretch;    // 0..1 crisp upward takeoff stretch right before springing into air!
   uniform float uCheerWave;  // -1..1 energetic arm/hair bounce
+  uniform float uHaloFloat;  // -1..1 gentle floating halo motion for haloed characters
   uniform vec2 uSize;
   uniform float uFootY;      // UV.y of planted shoe soles
+  uniform float uHaloY;      // UV.y of floating halo (>1.5 disables for non-halo characters)
 
   varying vec2 vUv;
 
@@ -486,6 +499,10 @@ const live2dCelebrateStandVertex = /* glsl */ `
     float hairSkirt = smoothstep(0.14, 0.30, centerDist) * smoothstep(0.24, 0.44, uv.y) * (1.0 - smoothstep(0.64, 0.78, uv.y));
     float sway = sin(uTime * 3.6 - uv.y * 4.0 + sign(uv.x - 0.5)) * 0.006;
     p.x += (sway + sign(uv.x - 0.5) * uSquash * 0.006) * uSize.x * hairSkirt;
+
+    // Subtle golden halo float while standing (disabled when uHaloY > 1.5)
+    float haloZone = smoothstep(uHaloY - 0.02, uHaloY + 0.045, uv.y);
+    p.y += uHaloFloat * 0.035 * haloZone;
 
     pos.xy = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
@@ -994,7 +1011,7 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     if (hasCelebrateStand) {
       const standAspect = meta.celebrateStandPose?.aspect ?? meta.celebratePose?.aspect ?? meta.aspect;
-      const standHeight = celebHeight;
+      const standHeight = celebHeight * (meta.celebrateStandPose?.heightRatio ?? 1.0);
       const standWidth = standHeight * standAspect;
       celebrateStandGeometry = new PlaneGeometry(standWidth, standHeight, 48, 64);
       celebrateStandMaterial = new ShaderMaterial({
@@ -1012,8 +1029,10 @@ export async function createLive2DPuppet(seat, options = {}) {
           uSquash: { value: 0 },
           uStretch: { value: 0 },
           uCheerWave: { value: 0 },
+          uHaloFloat: { value: 0 },
           uSize: { value: new Vector2(standWidth, standHeight) },
           uFootY: { value: meta.celebrateStandPose?.footY ?? 0.065 },
+          uHaloY: { value: meta.celebrateStandPose?.haloY ?? 2.0 },
           uTint: { value: tintColor },
           uOpacity: { value: 0.0 }
         }
@@ -1032,7 +1051,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       celebrateStandMesh.visible = false;
     }
 
-    if (!isPreview && cfg.celebGrounded) {
+    if (!isPreview && cfg.celebGrounded && cfg.celebShadow !== false) {
       celebShadowGeometry = new PlaneGeometry(3.4, 1.9);
       celebShadowMaterial = new MeshBasicMaterial({
         map: makeFloorShadowTexture(),
@@ -1416,8 +1435,8 @@ export async function createLive2DPuppet(seat, options = {}) {
               const airU = (hopT - 0.20) / 0.70;
               hopPhase = 4.0 * airU * (1.0 - airU);
               jumpArcY = hopPhase;
-              const toAir = MathUtils.smoothstep(airU, 0.0, 0.16);
-              const toLand = 1.0 - MathUtils.smoothstep(airU, 0.82, 0.98);
+              const toAir = MathUtils.smoothstep(airU, 0.0, 0.10);
+              const toLand = 1.0 - MathUtils.smoothstep(airU, 0.88, 0.98);
               celebAirMix = toAir * toLand;
               celebStandMix = 1.0 - celebAirMix;
               standStretch = (1.0 - toAir) * 0.50;
@@ -1607,11 +1626,12 @@ export async function createLive2DPuppet(seat, options = {}) {
 
       const meldLiftY = meldStand * (isPreview ? 0.12 : 0.76);
       const meldLeanZ = Math.max(0, meldSweep) * (isPreview ? 0.16 : 0.48);
-      const jumpForwardZ = celebAlpha * (isPreview ? 0.18 : 0.55);
+      const jumpShiftX = celebAlpha * (isPreview ? 0 : (cfg.celebWorldX ?? 0));
+      const jumpShiftZ = celebAlpha * (isPreview ? 0.18 : (cfg.celebWorldZ ?? 0.55));
 
-      rig.position.x = meldShiftX;
+      rig.position.x = meldShiftX + jumpShiftX;
       rig.position.y = discardLiftY + meldLiftY + crouchY + jumpLiftY;
-      rig.position.z = discardLeanZ + meldLeanZ + jumpForwardZ;
+      rig.position.z = discardLeanZ + meldLeanZ + jumpShiftZ;
       rig.rotation.x = discardLeanX + meldStand * 0.05;
       rig.rotation.z = jumpTilt;
     }
@@ -1712,6 +1732,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       ucs.uSquash.value = standSquash;
       ucs.uStretch.value = standStretch;
       ucs.uCheerWave.value = cheerWave;
+      ucs.uHaloFloat.value = haloFloat;
       ucs.uOpacity.value = celebStandOpacity;
     }
     if (celebShadowMesh && celebShadowMaterial) {
