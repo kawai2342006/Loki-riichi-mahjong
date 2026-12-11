@@ -8,9 +8,10 @@
 
 ## 1. 目前已完成進度（`feat/live2d-characters`）
 
-1. **對家（Seat 2 · 知更鳥 v8b — 1:1 一致體型連貫企定起跳慶祝）**：
+1. **對家（Seat 2 · 知更鳥 v8c — 1:1 一致體型連貫起跳慶祝＋純右手越牌出牌／副露零穿模）**：
    - 淺藍／冰藍星光萌呆風格 2.5D Live2D 多姿勢立繪（`assets/studio/live2d/tsukiyo/`）。
-   - 專屬出牌前推動作（越過牌牆唔穿牌）、手背向下拉副露動作、同步更新 2D 頭像與榮和／自摸切入立繪。
+   - **手術級純右手遮罩出牌與副露（`v8c`）**：於 `live2dDiscardVertex` 及 `live2dMeldVertex` 為對家獨立收窄純右手前臂／手掌 UV 遮罩（精準切分於 `u ≤ 0.345` 與斜向裙緣避讓 `skirtClear`），並將整體身體前傾幅度由 `0.78` 收細至 `0.14`；徹底解決出牌時腰帶、白裙同頭髮穿出企牌前方嘅穿模問題，確保**只伸出右手越過企牌打牌／掃拉副露**，成個身軀永遠乾淨留喺企牌同桌緣後方（下家琥珀參數完全獨立不受影響）。
+   - 同步更新 2D 頭像與榮和／自摸切入立繪。
    - **1:1 一致體型＋兩段式手繪站姿起跳慶祝（`v8b`）**：
      - 修正舊版慶祝圖因縮放上限被壓縮到坐姿頭部 ~58% 嘅問題，升級為 `celebScale: 1.24` 與 `heightRatio: 1.255`，令坐姿、站姿預備、凌空 `\o/` 起跳全程保持 **1:1 一致頭身比例**。
      - 全新手繪並精準手術級去背（保護白裙／白襪／羽翼並清走光環與髮隙間白底）嘅全身站姿預備／落地幀 `pose-celebrate-stand.webp`（開眼閃亮藍綠瞳、雙手舉於胸肩前預備、雙腳平貼地面），結合開牌時座椅自動後滑（`seatChairs`）、平順微屈膝蓄力（零多餘震動）、爽脆 70ms 幀切換彈跳（`0.10`/`0.88`）、光環防頂部裁切控制（`celebStandCenterY: 1.33`, `celebCenterY: 2.56`, `celebJumpY: 0.80`, `celebWorldZ: -0.24`），喺桌緣後方乾淨連跳三下並由麻雀桌自然遮擋下身（絕唔浮上桌面）。
@@ -64,14 +65,14 @@
 - 主頁面與 HUD：`riichi-studio.html`、`assets/studio/css/studio.css`、`assets/studio/js/table-view.js`
 - 3D 星見雅方形牌布：`assets/studio/images/miyabi-frost-felt-3d.webp`
 - 官方星見雅主題素材：`assets/themes/miyabi-frost/`（`bg.webp`, `felt.webp`, `wind.webp`, `card.webp`, `stick-h.webp`, `stick-v.webp`）
-- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥 v8b）、`assets/studio/live2d/kohaku/`（琥珀 v8c）
+- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥 v8c）、`assets/studio/live2d/kohaku/`（琥珀 v8c）
 - 2D 頭像／切入立繪：`assets/studio/characters/`
 
 ---
 
 ## 4. 下一步計畫 (Next Steps)
 
-1. 確認用戶對 **對家（知更鳥 v8b）1:1 一致體型連貫起跳慶祝** 嘅實機效果滿意（下家琥珀 v8c 已獲用戶確認非常滿意）。
+1. 確認用戶對 **對家（知更鳥 v8c）1:1 一致體型連貫起跳慶祝與純右手越牌出牌零穿模** 嘅實機效果滿意（下家琥珀 v8c 已獲用戶確認非常滿意）。
 2. 開始設計並製作 **上家（Seat 3）**：
    - 先同用戶確認上家角色外型、配色、名字、性格／風格參考圖。
    - 一開始就直接採用 **向右 45° 望向牌桌中央**＋**全套真實手繪表情／動作（含 1:1 `pose-celebrate-stand.webp` 連貫起跳）**＋**`uTableClip` 桌面遮擋＆側位世界座標動作**（同琥珀 v8c 相同高標準）實裝。
