@@ -849,15 +849,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #moon-canvas canvas { display: block; width: 100%; height: 100%; }
 .game-shell.moon-enabled {
   --felt-height: calc(100dvh - 217px - clamp(56px,12.6dvh,129px));
-  border-color: #8c6f38;
-  background: #07150e;
-  box-shadow: 0 10px 28px #020a0588, 0 0 0 1px #cfa96044;
+  border-color: #5caece;
+  background: #060d18;
+  box-shadow: 0 12px 32px #020712a8, 0 0 0 1px #78d2ee44;
 }
 .table.moon-view {
   border: 0;
   height: max(356px, var(--felt-height));
   max-height: 80cqw;
-  background: radial-gradient(ellipse at 51% 37%, #143224 0, #091b13 55%, #040d09 92%);
+  background: radial-gradient(ellipse at 51% 36%, #132538 0, #091321 56%, #040912 94%);
 }
 .play-area:has(#replay-transport:not([hidden])) .table.moon-view { height: max(338px, calc(var(--felt-height) - 78px)); }
 .table.moon-view::after { display: none; }
@@ -871,10 +871,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   aspect-ratio: 1.16;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  border: 1.5px solid #d6b162;
+  border: 1.5px solid #8bdcf5;
   border-radius: 25%;
-  background: conic-gradient(from 26deg, #163022, #091810, #1c3a29, #09160f, #163022);
-  box-shadow: inset 0 0 0 2px #05110b, inset 0 0 0 4px #cfa96066, 0 6px 16px #020a05cc, 0 0 14px #45c47d28;
+  background:
+    radial-gradient(ellipse at 50% 0%, #5ee8ff26, transparent 58%),
+    conic-gradient(from 32deg, #102033, #07101c, #152b42, #070f1a, #102033);
+  box-shadow:
+    inset 0 0 0 2px #050c16,
+    inset 0 0 0 3.5px #c8283888,
+    inset 0 0 14px #4fd8ff24,
+    0 8px 20px #01060fe0,
+    0 0 18px #5ce2ff38;
 }
 .moon-view .moon-dial {
   left: var(--dial-x, 50%);
@@ -902,19 +909,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   place-content: center;
   gap: 3px;
   text-align: center;
-  border: 1px solid #c9a45a;
+  border: 1px solid #7cd5f0cc;
   border-radius: 16%;
-  background: radial-gradient(ellipse at 50% 15%, #193b29, #07160f 78%);
-  box-shadow: inset 0 1px 6px #010804d4, 0 0 0 2px #06120ba8;
+  background: radial-gradient(ellipse at 50% 18%, #163049, #06101c 80%);
+  box-shadow: inset 0 1px 7px #020810e0, 0 0 0 2px #050d18b8, 0 0 10px #5ce2ff24;
 }
 .dial-round {
-  color: #ffe4a1;
+  color: #dcf9ff;
   font: 750 clamp(9px, 12.2cqw, 24px)/1 var(--serif);
   letter-spacing: .04em;
-  text-shadow: 0 0 10px #e8b65878;
+  text-shadow: 0 0 11px #5ce2ff90, 0 1px 2px #020812;
 }
-.dial-count { color: #dcd0b0; font: 650 clamp(8px, 8cqw, 16px)/1.06 var(--sans); white-space: nowrap; }
-.dial-count b { color: #fff6df; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dial-count { color: #a9cbe2; font: 650 clamp(8px, 8cqw, 16px)/1.06 var(--sans); white-space: nowrap; }
+.dial-count b { color: #f2fbff; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .dial-seat { position: absolute; inset: 0; }
 .dial-seat[data-seat="0"] { --angle: 0deg; --point-x: 50%; --point-y: 83%; --wind-x: 14%; --wind-y: 84%; --lamp-x: 50%; --lamp-y: 95%; }
 .dial-seat[data-seat="1"] { --angle: -90deg; --point-x: 84%; --point-y: 50%; --wind-x: 86%; --wind-y: 84%; --lamp-x: 96%; --lamp-y: 50%; }
@@ -927,7 +934,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .dial-points {
   left: var(--point-x);
   top: var(--point-y);
-  color: #f4dcb0;
+  color: #eef9ff;
+  text-shadow: 0 1px 4px #020710e6, 0 0 8px #6edcf544;
   font: 700 clamp(8px, 9.6cqw, 19px)/1 var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -939,25 +947,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   place-items: center;
   width: 17%;
   aspect-ratio: 1;
-  border: 1px solid #c9a45a;
-  border-radius: 28%;
-  background: linear-gradient(145deg, #1b422e, #0a1f14);
-  color: #fff3d6;
+  border: 1px solid #8bdcf5;
+  border-radius: 26%;
+  background: linear-gradient(145deg, #162e47, #091625);
+  color: #e8f8ff;
   font: 740 clamp(9px, 12cqw, 25px)/1 var(--serif);
-  box-shadow: 0 2px 4px #020a05d9;
+  box-shadow: 0 2px 5px #020812e0, inset 0 0 6px #64e2ff22;
 }
-.dial-east .dial-wind { border-color: #ffe39b; background: linear-gradient(150deg, #e09c3e, #8f5318); color: #fff8e2; }
+.dial-east .dial-wind {
+  border-color: #ff9ea8;
+  background: linear-gradient(150deg, #cf2b3e, #7d1320);
+  color: #fff6f7;
+  box-shadow: 0 0 8px #e83a5066, 0 2px 4px #020812d9;
+}
 .dial-light {
   left: var(--lamp-x);
   top: var(--lamp-y);
   width: 27%;
   height: max(2px, 4%);
   border-radius: 5px;
-  background: #88979850;
+  background: #6c8ca448;
 }
 .dial-current .dial-light {
-  background: linear-gradient(90deg, #e58e2e, #ffec9e 46%, #e58e2e);
-  box-shadow: 0 0 8px #ffd070e0, 0 0 16px #ff9d3b88;
+  background: linear-gradient(90deg, #34b8df, #c8fbff 48%, #34b8df);
+  box-shadow: 0 0 8px #76f0fff0, 0 0 16px #3ed4f7a8;
 }
 .moon-dora {
   display: grid;
@@ -965,26 +978,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   z-index: 3;
   top: clamp(9px, 2.5cqh, 21px);
   left: clamp(9px, 2.3cqw, 26px);
-  padding: 6px clamp(6px, 1cqw, 12px) 8px;
+  padding: 7px clamp(7px, 1.05cqw, 13px) 8px;
   gap: 4px;
-  border: 1.5px solid #cfa960;
+  border: 1.5px solid #78d0ec;
   border-radius: 8px;
-  background: linear-gradient(145deg, #102a1df4, #06130df6);
-  box-shadow: inset 0 0 0 1px #ffe09428, 0 6px 18px #020804aa;
+  background:
+    linear-gradient(155deg, rgba(14, 27, 45, 0.92), rgba(6, 13, 24, 0.95)),
+    url("../../themes/miyabi-frost/card.webp") center / 100% 100% no-repeat;
+  box-shadow:
+    inset 0 2px 0 #c82a3acc,
+    inset 0 0 0 1px #a6f2ff26,
+    0 8px 22px #020710c4,
+    0 0 14px #5cdcf822;
 }
+.moon-dora .table-label { color: #c8f2ff; letter-spacing: .04em; text-shadow: 0 0 8px #5ce2ff44; }
 .moon-dora .dora-tiles { margin: 0; }
 .moon-dora .dora-tiles .tile { --tw: clamp(12px, 2.25cqw, 29px); }
-.moon-dora .counters { margin-top: 2px; justify-content: space-between; gap: clamp(3px,1cqw,12px); }
-.moon-dora .counters b { color: #ffe4b4; font-size: 1.08em; }
+.moon-dora .counters { margin-top: 2px; justify-content: space-between; gap: clamp(3px,1cqw,12px); color: #d5eaf8; }
+.moon-dora .counters b { color: #9ef0ff; font-size: 1.08em; }
 .moon-dora .counters i { flex: none; }
 .moon-dora .counters span { gap: 3px; white-space: nowrap; }
 .moon-dora .tile-back {
-  background: linear-gradient(145deg, #b6834f, #7c512e);
-  border-color: #bf935f;
-  border-bottom-color: #77512e;
+  background: linear-gradient(145deg, #255078, #122a44);
+  border-color: #5ea5ce;
+  border-bottom-color: #0d1f33;
   filter: none;
 }
-.moon-dora .tile-back::after { background: none; border: 1px solid #ebc89854; }
+.moon-dora .tile-back::after { background: none; border: 1px solid #a2e8ff5c; }
 @container felt (max-width: 860px) {
   .moon-view .moon-dora { left: 8px; padding: 5px 6px 6px; gap: 3px; }
   .moon-view .moon-dora .dora-tiles .tile { --tw: clamp(11px, 1.72cqw, 16px); }
@@ -1035,12 +1055,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .moon-view .moon-seat[data-character-model] {
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 5px;
-  border: 1px solid #cfa960aa;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 1px solid #78d0ecbb;
   border-radius: 6px;
-  background: linear-gradient(125deg, #0d2318ee, #07140df0);
-  box-shadow: 0 3px 12px #020804aa, inset 0 0 8px #45c47d18;
+  background:
+    linear-gradient(125deg, rgba(13, 27, 44, 0.90), rgba(6, 13, 24, 0.94)),
+    url("../../themes/miyabi-frost/card.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 4px 14px #020712c2, inset 0 0 10px #5ce2ff1a;
 }
 .moon-view .moon-seat[data-character-model] .seat-picture {
   width: clamp(16px,1.5cqw,22px);
@@ -1051,18 +1073,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .moon-view .moon-seat[data-character-model] .seat-avatar { display: none; }
 .moon-view .moon-seat[data-character-model] .moon-wind { inset: 0; width: 100%; }
-.moon-view .moon-seat[data-character-model] .moon-name { min-width: 0; padding: 2px 5px; border: 0; background: none; }
-.moon-view .moon-seat[data-character-model]:is(.moon-active,.moon-calling) { border-color: #ffe39b; box-shadow: 0 0 12px #e5b85c66, 0 3px 12px #020804aa; }
+.moon-view .moon-seat[data-character-model] .moon-name { min-width: 0; padding: 2px 5px; border: 0; background: none; color: #eef8ff; }
+.moon-view .moon-seat[data-character-model]:is(.moon-active,.moon-calling) { border-color: #a6f2ff; box-shadow: 0 0 14px #5ee8ff72, 0 4px 14px #020712cc; }
 .seat-picture {
   position: relative;
   display: block;
   width: var(--portrait-size);
   aspect-ratio: 1;
   padding: 2px;
-  border: 1px solid #cfaf78;
+  border: 1px solid #78d0ec;
   border-radius: clamp(6px, 1cqw, 11px);
-  background: radial-gradient(ellipse at 54% 33%, var(--seat-glow, #69758f), var(--seat-ink,#182b46) 77%);
-  box-shadow: 0 3px 9px #05162fba, inset 0 0 0 1px #f2ddaa30;
+  background: radial-gradient(ellipse at 54% 33%, var(--seat-glow, #3a5d7c), var(--seat-ink,#0c192b) 77%);
+  box-shadow: 0 3px 10px #020816c6, inset 0 0 0 1px #a6f2ff30;
 }
 .seat-avatar { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .moon-wind {
@@ -1073,25 +1095,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   place-items: center;
   width: clamp(13px, 1.82cqw, 21px);
   aspect-ratio: 1;
-  border: 1px solid #cfa960;
+  border: 1px solid #78d0ec;
   border-radius: 4px;
-  background: #0d2318;
-  color: #fff3d6;
+  background: #0d1d30;
+  color: #e8f8ff;
   font: 750 clamp(9px, 1.37cqw, 15px)/1 var(--serif);
 }
-.moon-dealer .moon-wind { border-color: #ffe39b; background: #9b5b1c; }
-.moon-active .moon-wind { border-color: #ffecaa; background: #e8be63; color: #1f1709; }
+.moon-dealer .moon-wind { border-color: #ff9aa6; background: linear-gradient(145deg, #c62839, #7d1320); color: #fff5f6; }
+.moon-active .moon-wind { border-color: #d6fbff; background: linear-gradient(145deg, #8ef0ff, #42b8da); color: #051624; }
 .moon-seat:is(.moon-active,.moon-calling) .seat-picture {
-  border-color: #ffe6a7;
-  box-shadow: 0 0 0 1px #e2b7777f, 0 0 17px #f1bc6c6b, 0 4px 12px #0613269c;
+  border-color: #a6f2ff;
+  box-shadow: 0 0 0 1px #78d0ec88, 0 0 18px #5ce2ff70, 0 4px 12px #020918aa;
 }
 .moon-name {
   min-width: var(--portrait-size);
   padding: 3px clamp(5px, .8cqw, 10px);
   text-align: center;
-  color: #fff6e3;
-  background: linear-gradient(105deg,#101e2dea,#172a3ef7 58%,#101e2dea);
-  border-block: 1px solid #bdac845e;
+  color: #eef8ff;
+  background: linear-gradient(105deg,#0b1726ec,#13253bf7 58%,#0b1726ec);
+  border-block: 1px solid #78d0ec5e;
   border-radius: 4px;
   font-size: clamp(9px,1.13cqw,13px);
   font-weight: 700;
@@ -1102,14 +1124,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   top: calc(100% + 1px);
   left: 50%;
   translate: -50% 0;
-  color: #ffd8b9;
-  background: #752f35;
-  border: 1px solid #f3c3897d;
+  color: #fff2f4;
+  background: linear-gradient(135deg, #b82032, #7a1020);
+  border: 1px solid #ff9aa6a8;
   border-radius: 4px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   font-size: clamp(8px,.9cqw,10px);
   font-weight: 700;
   line-height: 1.08;
+  box-shadow: 0 0 8px #d83a5266;
 }
 #flat-table-note {
   position: absolute;
@@ -1122,11 +1145,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 2px 4px;
   pointer-events: none;
 }
-.moon-enabled .front-bar { color: #eccfa3; background: #1b2e44; border-bottom-color: #37546d; }
-.moon-enabled .front-bar .front-title > .icon { color: #e2b77a; }
+.moon-enabled .front-bar { color: #d6f1ff; background: linear-gradient(110deg, #0d1c2e, #152b44); border-bottom-color: #4b8fb0; }
+.moon-enabled .front-bar .front-title > .icon { color: #7ae2ff; }
 .moon-enabled .own-rack {
-  background: linear-gradient(180deg, #1b2e42, #111e30);
-  border-top-color: #52647b;
+  background: linear-gradient(180deg, #0f1f33, #07101c);
+  border-top: 1px solid #5cb4d666;
 }
 @media (max-width: 584px) {
   .own-rack { display: block; position: relative; padding-inline-start: 0; }
@@ -1134,17 +1157,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .own-rack .moon-name { display: none; }
   .own-rack .hand-top { min-height: 25px; padding-left: 33px; }
 }
-.moon-enabled .hand-title h2, .moon-enabled .hand-live { color: #f3dcba; }
-.moon-enabled .turn-info, .moon-enabled .hint { color: #b6c9df; border-color: #50687f; }
+.moon-enabled .hand-title h2, .moon-enabled .hand-live { color: #dcf6ff; }
+.moon-enabled .turn-info, .moon-enabled .hint { color: #9fc2dc; border-color: #3f6785; }
 .moon-enabled .hand-tile .tile:not(.dora-tile) {
-  background: linear-gradient(145deg, #fff9ec, #f3e7d3);
-  border-color: #dfd3b9;
-  border-bottom-color: #bd914f;
-  box-shadow: 0 3px 7px #030a1597;
+  background: linear-gradient(155deg, #ffffff, #faf8f1 52%, #eee8db);
+  border-color: #d6dce2;
+  border-bottom-color: #1c3f60;
+  box-shadow: 0 3px 8px #020814ad, inset 0 1px 0 #ffffff;
 }
-.moon-enabled .hand-tile.sel .tile { outline-color: #79d7fb; }
-.moon-enabled .hand-tile.best .tile:not(.dora-tile) { border-color: #b5d0a4; border-bottom-color: #95b177; }
-.moon-enabled .hand-tile .tile.dora-tile { border-bottom-color: #be9a4e; }
+.moon-enabled .hand-tile.sel .tile { outline-color: #78eeff; box-shadow: 0 0 12px #5ee8ff77, 0 4px 10px #020814b8; }
+.moon-enabled .hand-tile.best .tile:not(.dora-tile) { border-color: #8ee8d8; border-bottom-color: #2c6d78; }
+.moon-enabled .hand-tile .tile.dora-tile { border-bottom-color: #c99e44; }
 .quiz-answer { margin-top: .75rem; }
 .quiz-answer h3 { margin: 0 0 .35rem; font-size: .93rem; }
 .quiz-answer-total {

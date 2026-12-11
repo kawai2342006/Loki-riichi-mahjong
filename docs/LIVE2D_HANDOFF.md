@@ -1,6 +1,6 @@
 # 雀研室 (Riichi Studio) 2.5D Live2D & 3D 牌桌升級 — 進度交接檔 (Handoff)
 
-> 最後更新：2026-12-11  
+> 最後更新：2026-12-11（午後）  
 > 開發分支：`feat/live2d-characters`（**嚴禁直接改動 `main` 或本機未追蹤的 `start.bat`**）  
 > 溝通用語：**廣東話／繁體中文（簡潔、友善）**
 
@@ -9,7 +9,7 @@
 ## 1. 目前已完成進度（`feat/live2d-characters`）
 
 1. **對家（Seat 2 · 知更鳥）**：
-   - 淺藍／冰藍星光萌呆風格 2.5D Live2D 多姿勢立繪（`assets/studio/live2d/seat2/`）。
+   - 淺藍／冰藍星光萌呆風格 2.5D Live2D 多姿勢立繪（`assets/studio/live2d/tsukiyo/`）。
    - 專屬出牌前推動作（越過牌牆唔穿牌）、手背向下拉副露動作、開牌後全身 `\o/` 凌空跳躍慶祝。
    - 同步更新 2D 頭像與榮和／自摸切入立繪。
 2. **副露堆疊與演出升級**：
@@ -18,13 +18,16 @@
    - `榮和／自摸` 升級為 4 段演出：紅金墨濺「和／自摸」→ 58% 高度 `-7°` 雙白邊全幅對角切入 → 60fps Canvas2D 雷擊光柱＋震屏 → 開牌後角色跳躍慶祝。
 3. **鏡頭拉近（100% / 39° & 32°）**：
    - 收緊底部多餘牌布空位，對家角色畫面放大約 20% 且頂部不裁切。
-4. **Marvel Loki · Classic 3D 麻雀廳、牌桌與 HUD**：
-   - `parlor-room.mjs`：官方 `assets/themes/loki-classic/bg.webp` 全景背牆（阿斯嘉金拱瀑布×Loki 翡翠大廳×TVA 時間門）、3D 墨綠雲石地板、三重古金地環、墨綠金邊王座椅。
-   - `table-3d.mjs`：由官方 `felt.webp` 無拉伸重製方形 3D 牌布 `assets/studio/images/loki-classic-felt-3d.webp`（保留 Loki 金角頭盔、TVA 橙金邊與 Miss Minutes）。
-   - `studio.css` & `riichi-studio.html`：風盤、寶牌盒、四家名牌與標題統一為 Loki 翡翠×古金風格。
-5. **下家（Seat 1 · 琥珀 v3）**：
+4. **《絕區零》· 星見雅 (`miyabi-frost`) 精緻日式和風場地、牌桌、牌面、風盤與 HUD**：
+   - `parlor-room.mjs`：全面由 Loki Classic 升級為星見雅日式和風聖域——採用官方 2K `assets/themes/miyabi-frost/bg.webp`（朱紅鳥居、紅葉雪階、蒼火石燈籠、滿月雪山神殿、朱漆欄杆）、黑檀墨青石紋地板與柔和月白銀地環、兩側黑檀月光障子格屏風、3D 蒼火和風吊燈籠、黑檀朱漆高背座，以及背景緩緩飄動嘅蒼霜狐火螢點與紅葉粒子。
+   - `table-3d.mjs`：由官方 `assets/themes/miyabi-frost/felt.webp` 無拉伸無縫重製 1440×1440 方形 3D 牌布 `assets/studio/images/miyabi-frost-felt-3d.webp`（保留狐面社紋、紅葉、銀月、蒼藍刀光波紋、冰狐與左右吊燈籠）；黑檀漆木×月白銀邊×朱紅細線桌框；3D 立直棒直貼 `assets/themes/miyabi-frost/stick-h.webp` 刀鞘紋理。
+   - **高質精緻牌面與牌背**（`table-3d.mjs`）：2× 超採樣瓷白釉面牌面（細膩內凹光澤與刻字陰影、香檳金寶牌、蒼藍同牌高亮）；預設 3D 牌背升級為深藍漆面＋程序繪製月白銀×朱紅和風菱紋冰晶狐火背紋（`miyabiTileBackArt()`）。
+   - **星見雅風盤與 HUD**（`studio.css` & `riichi-studio.html`）：中央風盤升級為黑檀墨藍×月白銀邊×蒼霜發光指示燈×朱紅莊家東風章；寶牌盒、四家名牌、底部瓷白藍底自家手牌槽與標題（`星見雅 · 蒼霜和風`）全面統一和風蒼霜質感。
+5. **下家（Seat 1 · 琥珀 v4 — 坐姿／桌面遮擋／自然打牌／向右拉副露精修）**：
    - 45° 左側 3/4 坐姿**望向牌桌中央（零望鏡頭）**，紅瞳、精靈長耳、小惡魔虎牙壞笑、金高雙馬尾、紅蝴蝶結、黑紅金學院外套百褶裙（`assets/studio/live2d/kohaku/`）。
-   - 全套 100% 真實手繪表情（`face-blink` 自然睫毛閉眼、`face-happy` 開眼閃亮紅瞳笑、`face-call`）與專用動作（`pose-wave`、`pose-discard`、`pose-meld`、`pose-celebrate`），`hasArmLayers: false`、`hasWavePose: true`。
+   - **坐姿置中抬高＋零穿模**：抬高坐姿（`shoulderWorldY: 1.94`, `tableHeight: 7.75`）並沿右側牌牆置中（`seatZOffset: -1.30`, `seatXOffset: 0.34`）；座椅對齊後置於人物身後免穿模；名牌移至右下免遮擋服飾。
+   - **桌面頂部實時 3D 遮擋著色器（`uTableClip`）**：喺 `live2dFragment` 實作精準射線—3D 桌體圓角方塊求交，令麻雀桌面與銀紅邊框由上方向前乾淨 **COVER 住琥珀下身衣服／裙襬**（附微弱桌緣接觸陰影），而出牌／副露伸出嘅手臂透過 `vArmOverTable` 自然越過桌邊與牌牆，任何鏡頭角度零重疊穿模。
+   - **全新手繪動作與世界空間方向修正**：順序重新手繪並以亞像素 ECC 對齊（`< 0.5px`）`pose-discard.webp`（自然曲腕向下放牌手勢）與 `pose-meld.webp`（抬手向自身右側掃拉副露＋開眼露虎牙笑）；修正 `live2d-puppet.mjs` 側位世界座標位移轉換，打牌改為靠右少少越過牌牆再自然向下壓放（`uDrop` 打落去），吃／碰／槓改為明確向自身右側右上副露角拉動（`向右拉`），並與滑動副露牌同步。
 
 ---
 
@@ -33,33 +36,37 @@
 - **側位角色視角（Seat 1 下家 / Seat 3 上家）**：
   - 原畫必須直接畫成 **45° 3/4 側坐望向牌桌中央**（Seat 1 望左下方、Seat 3 望右下方），絕唔好望住鏡頭。
   - 3D 掛載角度：`tableYaw ≈ -0.44`（Seat 1）／ `+0.44`（Seat 3），避免側面壓扁同時自然面向牌桌。
+  - **側位動作必須用世界空間轉局部座標**（`toLocalX / toLocalZ`）：唔好直接沿用對家 Seat 2 嘅 `rig.position.x/z`，否則會因為 `tableYaw` 偏移 65° 導致出牌滑向鏡頭、副露向前衝。
+  - **側位桌面遮擋**：啟用 `uTableClip = 1.0`（預覽視窗停用），確保桌體永遠乾淨覆蓋下身衣物，並由 `vArmOverTable` 放行伸過桌邊嘅手臂；座椅亦要配置喺 2.5D 平面後方免穿模。
 - **100% 真實手繪幀（禁止合成眼與程式扭袖）**：
   - 唔好再用 OpenCV 合成閉眼／笑眼，亦唔好將衣袖切開做程式旋轉變形。
-  - 慶祝、揮手、開心表情一律保持**開眼閃亮瞳孔**，只有正常眨眼先合眼。
-  - 所有表情 patch 用亞像素 ECC 對齊（`dx/dy < 0.5px`）並乘以 `base.webp` alpha 防止白邊。
+  - 慶祝、揮手、開心／副露表情一律保持**開眼閃亮瞳孔**，只有正常眨眼先合眼。
+  - 所有表情／動作圖用亞像素 ECC 對齊（`dx/dy < 0.5px`）並喺未改動區域鎖定 `base.webp` alpha，防止喺深色和風背景下出現白邊。
 - **圖片生成併發限制**：
   - 使用 `image-generator` 生成多張動作圖時，請**逐張順序生成（1 張接 1 張）**，避免同時開 3+ 張觸發 503。
 - **Build 與快取規則**：
-  - 每次修改 `tools/studio/*.mjs` 後，在 `tools/studio` 執行 `npm run build` 產生 `assets/studio/js/table-3d.js`。
-  - 記得喺 `riichi-studio.html` 更新 `table-3d.js?v=...` 快取版本號。
+  - 每次修改 `tools/studio/*.mjs` 後，喺 `tools/studio` 執行 `npm run build`（Windows PowerShell 如被禁用 `.ps1` 可用 `npm.cmd run build`）產生 `assets/studio/js/table-3d.js`。
+  - 記得喺 `riichi-studio.html` 更新 `table-3d.js?v=...` 及 `studio.css?v=...` 快取版本號。
 
 ---
 
 ## 3. 核心檔案位置
 
-- 3D 牌桌與鏡頭：`tools/studio/table-3d.mjs`
-- Live2D 角色掛載與動作著色器：`tools/studio/live2d-puppet.mjs`
-- 3D 麻雀廳環境：`tools/studio/parlor-room.mjs`
+- 3D 牌桌、牌面／牌背、立直棒與鏡頭：`tools/studio/table-3d.mjs`
+- Live2D 角色掛載、桌面遮擋與動作著色器：`tools/studio/live2d-puppet.mjs`
+- 3D 日式和風星見雅麻雀廳環境：`tools/studio/parlor-room.mjs`
 - 主頁面與 HUD：`riichi-studio.html`、`assets/studio/css/studio.css`、`assets/studio/js/table-view.js`
-- Live2D 角色素材：`assets/studio/live2d/seat2/`（知更鳥）、`assets/studio/live2d/kohaku/`（琥珀 v3）
+- 3D 星見雅方形牌布：`assets/studio/images/miyabi-frost-felt-3d.webp`
+- 官方星見雅主題素材：`assets/themes/miyabi-frost/`（`bg.webp`, `felt.webp`, `wind.webp`, `card.webp`, `stick-h.webp`, `stick-v.webp`）
+- Live2D 角色素材：`assets/studio/live2d/tsukiyo/`（知更鳥）、`assets/studio/live2d/kohaku/`（琥珀 v4）
 - 2D 頭像／切入立繪：`assets/studio/characters/`
 
 ---
 
 ## 4. 下一步計畫 (Next Steps)
 
-1. 確認用戶對 **下家（琥珀 v3）** 與 **Loki Classic 麻雀廳** 實機效果滿意（或先做微調）。
+1. 確認用戶對 **星見雅蒼霜和風場地／桌面／牌面／風盤** 與 **下家（琥珀 v4）** 坐姿、桌面遮擋、打牌及吃碰槓向右拉嘅實機手感滿意（如需再微調可即場處理）。
 2. 開始設計並製作 **上家（Seat 3）**：
    - 先同用戶確認上家角色外型、配色、名字、性格／風格參考圖。
-   - 一開始就直接採用 **向右 45° 望向牌桌中央**＋**全套真實手繪表情／動作**（同琥珀 v3 相同高標準）實裝。
+   - 一開始就直接採用 **向右 45° 望向牌桌中央**＋**全套真實手繪表情／動作**＋**`uTableClip` 桌面遮擋＆側位世界座標動作**（同琥珀 v4 相同高標準）實裝。
 3. 全部角色完成並確認滿意後，再由用戶決定是否 merge 回 `main`。

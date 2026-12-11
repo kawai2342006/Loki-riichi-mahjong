@@ -213,11 +213,11 @@ function clothArt(scoreboard = false) {
   const size = 1024;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
-  // Marvel Loki · Classic royal emerald felt fallback while high-res loki-classic-felt-3d.webp loads
+  // 《絕區零》· 星見雅 (Miyabi Frost) sumi-ink velvet felt fallback while high-res miyabi-frost-felt-3d.webp loads
   const dye = ctx.createRadialGradient(512, 512, 120, 512, 512, 740);
-  dye.addColorStop(0, scoreboard ? "#22573f" : "#184c32");
-  dye.addColorStop(0.58, scoreboard ? "#163f2c" : "#103724");
-  dye.addColorStop(1, scoreboard ? "#0d291c" : "#082014");
+  dye.addColorStop(0, scoreboard ? "#1c3344" : "#152836");
+  dye.addColorStop(0.58, scoreboard ? "#112230" : "#0e1b26");
+  dye.addColorStop(1, scoreboard ? "#09131c" : "#070f17");
   ctx.fillStyle = dye;
   ctx.fillRect(0, 0, size, size);
   const weave = ctx.getImageData(0, 0, size, size);
@@ -225,24 +225,111 @@ function clothArt(scoreboard = false) {
   for (let y2 = 0; y2 < size; y2++) {
     for (let x2 = 0; x2 < size; x2++) {
       noiseSeed = Math.imul(noiseSeed, 1664525) + 1013904223 | 0;
-      const strand = (x2 % 3 === 0 ? 1.5 : -0.7) + (y2 % 4 === 0 ? 1.4 : -0.5);
-      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.48;
+      const strand = (x2 % 3 === 0 ? 1.3 : -0.6) + (y2 % 4 === 0 ? 1.2 : -0.5);
+      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.42;
       const index = (y2 * size + x2) * 4;
       for (let channel = 0; channel < 3; channel++) weave.data[index + channel] += noise;
     }
   }
   ctx.putImageData(weave, 0, 0);
-  ctx.strokeStyle = "#d4ac5896";
+  ctx.strokeStyle = "#b8d8e896";
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.roundRect(22, 22, 980, 980, 26);
   ctx.stroke();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "#e0843066";
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#c82d3a78";
   ctx.beginPath();
   ctx.roundRect(32, 32, 960, 960, 22);
   ctx.stroke();
   return canvas;
+}
+function miyabiTileBackArt() {
+  const w = 240, h = 324;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  // Deep indigo-sapphire lacquer sheen base
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, "#244d73");
+  bg.addColorStop(0.5, "#193756");
+  bg.addColorStop(1, "#0f243b");
+  ctx.beginPath();
+  ctx.roundRect(4, 4, w - 8, h - 8, 16);
+  ctx.clip();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle Japanese diagonal diamond weave (菱文)
+  ctx.strokeStyle = "rgba(148, 224, 250, 0.09)";
+  ctx.lineWidth = 1.2;
+  for (let i = -h; i < w + h; i += 22) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + h, h);
+    ctx.moveTo(i + h, 0);
+    ctx.lineTo(i, h);
+    ctx.stroke();
+  }
+
+  // Outer moonlit platinum-silver frame & inner crimson lacquer accent
+  ctx.strokeStyle = "rgba(206, 236, 250, 0.68)";
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, w - 28, h - 28, 12);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(204, 46, 62, 0.56)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(22, 22, w - 44, h - 44, 8);
+  ctx.stroke();
+
+  // Four corner Japanese kumiko brackets in bright frost-silver
+  ctx.strokeStyle = "rgba(164, 234, 255, 0.80)";
+  ctx.lineWidth = 2.4;
+  for (const [cx, cy, sx, sy] of [[28, 28, 1, 1], [w - 28, 28, -1, 1], [28, h - 28, 1, -1], [w - 28, h - 28, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * 18);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * 18, cy);
+    ctx.stroke();
+  }
+
+  // Center Miyabi Frost 4-point snow-crystal & foxfire diamond crest
+  const mx = w / 2, my = h / 2;
+  const glow = ctx.createRadialGradient(mx, my, 4, mx, my, 58);
+  glow.addColorStop(0, "rgba(146, 240, 255, 0.34)");
+  glow.addColorStop(1, "rgba(146, 240, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(mx - 62, my - 62, 124, 124);
+
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.strokeStyle = "rgba(214, 244, 255, 0.78)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, -44); ctx.lineTo(30, 0); ctx.lineTo(0, 44); ctx.lineTo(-30, 0); ctx.closePath();
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(220, 62, 78, 0.75)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -32); ctx.lineTo(20, 0); ctx.lineTo(0, 32); ctx.lineTo(-20, 0); ctx.closePath();
+  ctx.stroke();
+  // Crisp inner frost star
+  ctx.fillStyle = "rgba(180, 244, 255, 0.92)";
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const ang = (k * Math.PI) / 4;
+    const r = k % 2 === 0 ? 18 : 6;
+    if (k === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  return c;
 }
 function fitCamera(camera, width, height, { distance, pitch }) {
   const aspect = width / height;
@@ -342,13 +429,25 @@ export class MahjongBoard {
     this.ivoryGeometry = roundedPrism(TILE_WIDTH, TILE_LENGTH, 0.177, 0.067, 0.014);
     this.artGeometry = new PlaneGeometry(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(-QUARTER_TURN);
     this.backArtGeometry = new PlaneGeometry(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(QUARTER_TURN);
-    this.backArt = new MeshBasicMaterial({ transparent: true, alphaTest: 0.45, toneMapped: false });
+    this.defaultBackArt = makeTexture(miyabiTileBackArt());
+    this.defaultBackArt.anisotropy = this.faceAnisotropy || 4;
+    this.backArt = new MeshBasicMaterial({ map: this.defaultBackArt, transparent: true, alphaTest: 0.35, toneMapped: false });
     this.stickGeometry = roundedPrism(1.5, 0.118, 0.055, 0.048, 0.011);
+    this.stickTopGeometry = new PlaneGeometry(1.48, 0.125).rotateX(-QUARTER_TURN);
+    this.stickTopMaterial = new MeshBasicMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.1, toneMapped: false });
+    new TextureLoader().load("./assets/themes/miyabi-frost/stick-h.webp", tex => {
+      tex.colorSpace = SRGBColorSpace;
+      tex.anisotropy = this.faceAnisotropy || 4;
+      this.stickTopMaterial.map = tex;
+      this.stickTopMaterial.needsUpdate = true;
+      this.paint();
+    });
     this.stickMark = new CircleGeometry(0.033, 16).rotateX(-QUARTER_TURN);
-    this.ceramic = surface("#fbf4e5", 0.38);
-    this.amber = surface("#c48b44", 0.41);
-    this.edge = surface("#f7c682", 0.47, 0.12);
-    this.highlight = new MeshBasicMaterial({ color: "#79dfff", toneMapped: false });
+    this.ceramic = surface("#fcfaf3", 0.26, 0.03);
+    this.amber = surface("#1a3958", 0.24, 0.18);
+    this.edge = surface("#e8ca82", 0.26, 0.32);
+    this.stickLacquer = surface("#0d1622", 0.30, 0.24);
+    this.highlight = new MeshBasicMaterial({ color: "#76ebff", toneMapped: false });
     this.highlightGeometry = new PlaneGeometry(TILE_WIDTH + 0.026, TILE_LENGTH + 0.026).rotateX(-QUARTER_TURN);
     const sheen = document.createElement("canvas");
     sheen.width = 64;
@@ -371,7 +470,9 @@ export class MahjongBoard {
     };
     this.faceAtlas.addEventListener("load", this.onAtlasLoad);
     this.buildTable();
-    this.scene.add(makeParlorRoom(() => this.paint()));
+    this.room = makeParlorRoom(() => this.paint());
+    this.scene.add(this.room);
+    this.lastRoomTick = performance.now();
     this.cast = new ParlorCast(this.scene, this.labels, () => this.resize());
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
@@ -385,27 +486,28 @@ export class MahjongBoard {
     this.resize();
   }
   buildTable() {
-    // Marvel Loki · Classic warm Asgardian gold & deep emerald studio lighting
-    const atmosphere = new HemisphereLight("#e6f4e8", "#18291f", 2.15);
-    const lamp = new DirectionalLight("#ffebc8", 2.62);
+    // 《絕區零》· 星見雅 (Miyabi Frost) crisp moonlit Japanese sanctuary lighting
+    const atmosphere = new HemisphereLight("#e6f4ff", "#121f2e", 2.18);
+    const lamp = new DirectionalLight("#fff7ec", 2.58);
     lamp.position.set(-7.2, 14.5, 5.5);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(2048, 2048);
     Object.assign(lamp.shadow.camera, { near: 2, far: 37, left: -12, right: 12, top: 12, bottom: -12 });
     lamp.shadow.bias = -23e-5;
     lamp.shadow.normalBias = 0.024;
-    const bounce = new DirectionalLight("#72d49a", 0.78);
+    const bounce = new DirectionalLight("#6ee0ff", 0.86);
     bounce.position.set(7.4, 7.2, -9.3);
     this.scene.add(atmosphere, lamp, bounce);
-    // Obsidian-emerald cabinet + burnished Asgardian antique gold bevel rim
-    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#08140e", 0.44, 0.16), 0, -0.72);
-    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#11281d", 0.36, 0.22), 0, -0.33);
-    const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#d2aa58", 0.28, 0.62), 0, -0.07);
-    const liner = mesh(roundedPrism(14.79, 14.79, 0.048, 0.4, 0.019), surface("#0a1d14", 0.48, 0.10), 0, -0.044);
+    // Sumi-ebony Japanese lacquer cabinet + brushed moonlit platinum bevel & vermilion trim
+    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#080e16", 0.36, 0.20), 0, -0.72);
+    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#101c2b", 0.30, 0.24), 0, -0.33);
+    const lip = mesh(roundedPrism(14.98, 14.98, 0.054, 0.44, 0.026), surface("#c7dce9", 0.24, 0.68), 0, -0.07);
+    const crimsonAccent = mesh(roundedPrism(14.87, 14.87, 0.050, 0.42, 0.020), surface("#a6202a", 0.34, 0.24), 0, -0.056);
+    const liner = mesh(roundedPrism(14.78, 14.78, 0.048, 0.40, 0.019), surface("#0a1622", 0.42, 0.14), 0, -0.044);
     this.originalCloth = makeTexture(clothArt());
-    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 0.94 });
-    // Swap seamlessly to the official square Loki Classic felt (horned helmet crest, TVA orange-gold rails & Miss Minutes)
-    new TextureLoader().load("./assets/studio/images/loki-classic-felt-3d.webp?v=20261211-loki", tex => {
+    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 0.92 });
+    // Swap seamlessly to the unstretched square Miyabi Frost felt (fox mask crest, crimson maple, silver moon, kitsune spirit!)
+    new TextureLoader().load("./assets/studio/images/miyabi-frost-felt-3d.webp?v=20261211-miyabi", tex => {
       tex.colorSpace = SRGBColorSpace;
       tex.anisotropy = this.faceAnisotropy || 4;
       const usingDefault = this.clothMaterial.map === this.originalCloth;
@@ -423,15 +525,21 @@ export class MahjongBoard {
       0,
       FELT_HEIGHT
     );
-    for (const part of [apron, frame, lip, liner]) part.castShadow = true;
+    for (const part of [apron, frame, lip, crimsonAccent, liner]) part.castShadow = true;
     cloth.receiveShadow = true;
     this.scene.add(cloth);
-    const consoleBase = mesh(roundedPrism(3.21, 2.93, 0.16, 0.55), surface("#0b1d14", 0.42, 0.18), 0, 0.025);
-    const consoleTrim = mesh(roundedPrism(3.12, 2.85, 0.047, 0.53), surface("#d6ae5c", 0.28, 0.60), 0, 0.188);
-    const consoleTop = mesh(roundedPrism(3.03, 2.76, 0.031, 0.51), surface("#091a12", 0.48, 0.12), 0, 0.236);
+    const consoleBase = mesh(roundedPrism(3.22, 2.94, 0.16, 0.55), surface("#09121e", 0.32, 0.24), 0, 0.025);
+    const consoleTrim = mesh(roundedPrism(3.13, 2.86, 0.048, 0.53), surface("#cde2f0", 0.22, 0.74), 0, 0.188);
+    const consoleGlow = mesh(
+      roundedPrism(3.07, 2.80, 0.022, 0.52),
+      new MeshStandardMaterial({ color: 0x6ce8ff, emissive: 0x35c9e8, emissiveIntensity: 0.9, roughness: 0.24, metalness: 0.35 }),
+      0,
+      0.224
+    );
+    const consoleTop = mesh(roundedPrism(3.02, 2.75, 0.030, 0.51), surface("#07101b", 0.28, 0.20), 0, 0.238);
     consoleBase.castShadow = true;
     this.originalShells = new Group();
-    this.originalShells.add(apron, frame, lip, liner, consoleBase, consoleTrim, consoleTop);
+    this.originalShells.add(apron, frame, lip, crimsonAccent, liner, consoleBase, consoleTrim, consoleGlow, consoleTop);
     this.scene.add(this.originalShells);
   }
   setModels(models) {
@@ -463,9 +571,10 @@ export class MahjongBoard {
       if (map !== this.originalCloth && map !== this.scoreboardCloth) map.dispose();
       this.clothMaterial.map = cloth ? makeTexture(cloth) : base;
     }
-    if ((this.backArt.map?.image ?? null) !== back) {
-      this.backArt.map?.dispose();
-      this.backArt.map = back ? makeTexture(back) : null;
+    const targetBack = back ?? this.defaultBackArt.image;
+    if ((this.backArt.map?.image ?? null) !== targetBack) {
+      if (this.backArt.map && this.backArt.map !== this.defaultBackArt) this.backArt.map.dispose();
+      this.backArt.map = back ? makeTexture(back) : this.defaultBackArt;
       this.backArt.needsUpdate = true;
     }
   }
@@ -519,7 +628,7 @@ export class MahjongBoard {
     this.center.style.setProperty("--dial-height", dialHeight + "px");
     this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
-      1: { x: 11.55, y: 1.65, z: 1.55 },
+      1: { x: 11.45, y: 0.15, z: 2.35 },
       2: { x: 3.45, y: 1.92, z: -8.45 },
       3: { x: -10.96, y: 1.05, z: 1.45 }
     };
@@ -539,22 +648,43 @@ export class MahjongBoard {
     const key = MJ.key(tile);
     const cacheKey = key * 4 + Number(bonus) * 2 + Number(matched);
     if (!this.faces.has(cacheKey)) {
+      // 2x supersampled porcelain-ivory tile face for crisp carved calligraphy & glossy rim bevel
       const canvas = document.createElement("canvas");
-      canvas.width = ATLAS_CELL_WIDTH;
-      canvas.height = ATLAS_CELL_HEIGHT;
+      canvas.width = ATLAS_CELL_WIDTH * 2;
+      canvas.height = ATLAS_CELL_HEIGHT * 2;
       const ctx = canvas.getContext("2d");
-      const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      gradient.addColorStop(0, matched ? "#dff6ff" : bonus ? "#fffdf0" : "#fff9ec");
-      gradient.addColorStop(0.48, matched ? "#bfeaff" : bonus ? "#fffefb" : "#faf1e2");
-      gradient.addColorStop(1, matched ? "#9fd8f5" : bonus ? "#fff0ba" : "#f3e7d3");
+      const w = canvas.width, h = canvas.height;
+      const gradient = ctx.createLinearGradient(0, 0, w, h);
+      gradient.addColorStop(0, matched ? "#ebfcff" : bonus ? "#fffef6" : "#ffffff");
+      gradient.addColorStop(0.46, matched ? "#c4f1ff" : bonus ? "#fff9db" : "#fcfaf2");
+      gradient.addColorStop(1, matched ? "#93dffc" : bonus ? "#ffea9f" : "#efe9db");
       ctx.beginPath();
-      ctx.roundRect(0, 0, canvas.width, canvas.height, 6);
+      ctx.roundRect(0, 0, w, h, 14);
       ctx.clip();
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = matched ? "#91c9e7" : bonus ? "#d8ba64" : "#dfd3b9";
-      ctx.lineWidth = 3;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle sculpted porcelain specular top-left gleam & concave center warmth
+      const sheen = ctx.createRadialGradient(w * 0.28, h * 0.18, 6, w * 0.45, h * 0.42, w * 0.92);
+      sheen.addColorStop(0, matched ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.72)");
+      sheen.addColorStop(0.6, "rgba(255,255,255,0.0)");
+      sheen.addColorStop(1, matched ? "rgba(42,132,175,0.14)" : bonus ? "rgba(186,136,36,0.14)" : "rgba(130,120,104,0.12)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
+
+      // Outer bevel border + fine inner porcelain fillet
+      ctx.strokeStyle = matched ? "#62cef2" : bonus ? "#d8b454" : "#d5cebe";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(3, 3, w - 6, h - 6, 12);
       ctx.stroke();
+
+      ctx.strokeStyle = matched ? "rgba(255,255,255,0.85)" : bonus ? "rgba(255,244,196,0.9)" : "rgba(255,255,255,0.86)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(10, 10, w - 20, h - 20, 8);
+      ctx.stroke();
+
       const texture = makeTexture(canvas);
       texture.anisotropy = this.faceAnisotropy || 1;
       const material = new MeshBasicMaterial({
@@ -568,10 +698,18 @@ export class MahjongBoard {
       let artworkDrawn = false;
       const drawArtwork = () => {
         if (artworkDrawn) return;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        // Subtle recessed carving shadow under the tile ink
+        ctx.shadowColor = "rgba(20, 34, 48, 0.16)";
+        ctx.shadowBlur = 2.5;
+        ctx.shadowOffsetY = 1.6;
         ctx.drawImage(this.faceAtlas,
-          (atlasCell % ATLAS_COLUMNS) * canvas.width,
-          Math.floor(atlasCell / ATLAS_COLUMNS) * canvas.height,
-          canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+          (atlasCell % ATLAS_COLUMNS) * ATLAS_CELL_WIDTH,
+          Math.floor(atlasCell / ATLAS_COLUMNS) * ATLAS_CELL_HEIGHT,
+          ATLAS_CELL_WIDTH, ATLAS_CELL_HEIGHT, 6, 6, w - 12, h - 12);
+        ctx.restore();
         artworkDrawn = true;
         texture.needsUpdate = true;
       };
@@ -654,8 +792,12 @@ export class MahjongBoard {
       return stick;
     }
     const stick = new Group();
-    stick.add(mesh(this.stickGeometry, this.ceramic, 0, FELT_HEIGHT + 6e-3, 1.7));
-    stick.add(mesh(this.stickMark, this.stickRed, 0, FELT_HEIGHT + 0.075, 1.7));
+    stick.add(mesh(this.stickGeometry, this.stickTopMaterial.map ? this.stickLacquer : this.ceramic, 0, FELT_HEIGHT + 6e-3, 1.7));
+    if (this.stickTopMaterial.map) {
+      stick.add(mesh(this.stickTopGeometry, this.stickTopMaterial, 0, FELT_HEIGHT + 0.074, 1.7));
+    } else {
+      stick.add(mesh(this.stickMark, this.stickRed, 0, FELT_HEIGHT + 0.075, 1.7));
+    }
     return stick;
   }
   screenStart(origin) {
@@ -858,6 +1000,9 @@ export class MahjongBoard {
     this.frame = requestAnimationFrame((now) => {
       this.frame = null;
       const cast = this.cast.tick(now);
+      const roomDt = Math.max(0, (now - (this.lastRoomTick ?? now)) / 1000);
+      this.lastRoomTick = now;
+      this.room?.userData?.update?.(roomDt, matchMedia("(prefers-reduced-motion: reduce)").matches);
       if (this.trip) {
         this.renderer.shadowMap.needsUpdate = true;
         const { tile, start: start2, end, scale, seat, age, live2d, holdSec, flySec } = this.trip;
@@ -968,11 +1113,12 @@ export class MahjongBoard {
     this.setModels(null);
     const geometries = new Set([
       this.backGeometry, this.ivoryGeometry, this.artGeometry, this.backArtGeometry, this.highlightGeometry,
-      this.stickGeometry, this.stickMark, this.sparkGeometry
+      this.stickGeometry, this.stickTopGeometry, this.stickMark, this.sparkGeometry
     ]);
     this.sparkTexture?.dispose();
+    this.defaultBackArt?.dispose();
     const materials = new Set([
-      this.ceramic, this.amber, this.highlight, this.edge, this.stickRed, this.sheenMaterial, this.backArt,
+      this.ceramic, this.amber, this.highlight, this.edge, this.stickLacquer, this.stickTopMaterial, this.stickRed, this.sheenMaterial, this.backArt,
       ...Array.from(this.faces.values(), face => face.material)
     ]);
     this.scene.traverse(object => {
