@@ -253,29 +253,58 @@ export function makeParlorRoom(onLoad) {
   room.add(toriiWarmth);
 
   // 6. Refined Japanese Ebony & Vermilion Lacquer Parlor Chairs (Seats 1, 2, 3)
-  // Seat 1 chair is centered & recessed cleanly behind Kohaku's 2.5D plane so ZERO clipping occurs!
+  // Built as independent movable Groups so a winning player's chair smoothly slides back out of the way
+  // to open floor space for their grounded celebration hops!
+  const seatChairs = new Map();
   for (let seat = 1; seat <= 3; seat++) {
     const [baseX, , baseZ] = parlorSeatPositions[seat];
     const angle = parlorSeatAngles[seat];
-    const x = seat === 1 ? 9.95 : baseX;
-    const z = seat === 1 ? -0.35 : baseZ;
-    const yOff = seat === 1 ? -0.22 : 0;
-    const chair = (material, dx, y, dz, width, height, depth) => {
-      const cosine = Math.cos(angle), sine = Math.sin(angle);
-      block(material, x + dx * cosine + dz * sine, y + yOff, z - dx * sine + dz * cosine, width, height, depth, angle);
+    const homeX = seat === 1 ? 9.95 : baseX;
+    const homeZ = seat === 1 ? -0.35 : baseZ;
+    const homeY = seat === 1 ? -0.22 : 0;
+
+    const chairBatches = new Map();
+    const chairPart = (material, dx, y, dz, width, height, depth) => {
+      location.set(dx, y, dz);
+      size.set(width, height, depth);
+      rotation.setFromAxisAngle(up, 0);
+      const part = box.clone().applyMatrix4(matrix.compose(location, rotation, size));
+      const parts = chairBatches.get(material) ?? [];
+      parts.push(part);
+      chairBatches.set(material, parts);
     };
-    chair(ebony, 0, -2.22, .30, 2.44, .24, 1.9);
-    chair(indigoSilk, 0, -2.04, .25, 2.18, .20, 1.66);
-    chair(vermilion, 0, .92, 1.20, 2.56, .18, .22);
-    chair(platinum, 0, 1.04, 1.20, 2.62, .06, .24);
-    chair(ebony, 0, -.39, 1.20, 2.44, 2.35, .18);
-    chair(indigoSilk, 0, -.17, 1.07, 2.08, 1.77, .14);
+    chairPart(ebony, 0, -2.22, .30, 2.44, .24, 1.9);
+    chairPart(indigoSilk, 0, -2.04, .25, 2.18, .20, 1.66);
+    chairPart(vermilion, 0, .92, 1.20, 2.56, .18, .22);
+    chairPart(platinum, 0, 1.04, 1.20, 2.62, .06, .24);
+    chairPart(ebony, 0, -.39, 1.20, 2.44, 2.35, .18);
+    chairPart(indigoSilk, 0, -.17, 1.07, 2.08, 1.77, .14);
     for (const side of [-1, 1]) {
-      chair(ebony, side * 1.15, -.57, 1.18, .20, 3.22, .22);
-      chair(platinum, side * 1.15, .96, 1.18, .23, .12, .25);
-      chair(ebony, side * .91, -3.17, -.46, .27, 1.9, .26);
-      chair(ebony, side * .91, -3.13, 1.0, .27, 1.9, .26);
+      chairPart(ebony, side * 1.15, -.57, 1.18, .20, 3.22, .22);
+      chairPart(platinum, side * 1.15, .96, 1.18, .23, .12, .25);
+      chairPart(ebony, side * .91, -3.17, -.46, .27, 1.9, .26);
+      chairPart(ebony, side * .91, -3.13, 1.0, .27, 1.9, .26);
     }
+
+    const chairGroup = new Group();
+    chairGroup.name = "ParlorChair_Seat" + seat;
+    chairGroup.position.set(homeX, homeY, homeZ);
+    chairGroup.rotation.y = angle;
+    for (const [material, geometries] of chairBatches) {
+      const m = new Mesh(mergeGeometries(geometries), material);
+      m.receiveShadow = true;
+      chairGroup.add(m);
+      for (const g of geometries) g.dispose();
+    }
+    room.add(chairGroup);
+    seatChairs.set(seat, {
+      group: chairGroup,
+      homeX,
+      homeY,
+      homeZ,
+      homeAngle: angle,
+      slide: 0
+    });
   }
 
   for (const [material, geometries] of batches) {
@@ -340,9 +369,33 @@ export function makeParlorRoom(onLoad) {
   room.add(maplePoints);
 
   let animTime = 0;
-  room.userData.update = (dt, reducedMotion = false) => {
-    if (reducedMotion) return;
+  room.userData.update = (dt, reducedMotion = false, celebratingSeats = null) => {
     const step = Math.min(Math.max(dt, 0), 0.05);
+
+    // Smoothly slide a winning seat's chair back out of the way to give floor room for celebration hops!
+    let chairsMoving = false;
+    for (const [seat, c] of seatChairs) {
+      const want = celebratingSeats?.has(seat) ? 1 : 0;
+      if (Math.abs(c.slide - want) > 0.002) {
+        const speed = want > c.slide ? 6.5 : 4.2;
+        c.slide = reducedMotion ? want : c.slide + (want - c.slide) * Math.min(1, step * speed);
+        if (Math.abs(c.slide - want) <= 0.003) c.slide = want;
+        else chairsMoving = true;
+        // Smooth ease-out curve for chair push-back
+        const s = c.slide * c.slide * (3 - 2 * c.slide);
+        if (seat === 1) {
+          c.group.position.set(c.homeX + s * 4.4, c.homeY, c.homeZ + s * 1.9);
+          c.group.rotation.y = c.homeAngle - s * 0.48;
+        } else if (seat === 3) {
+          c.group.position.set(c.homeX - s * 4.4, c.homeY, c.homeZ + s * 1.9);
+          c.group.rotation.y = c.homeAngle + s * 0.48;
+        } else {
+          c.group.position.set(c.homeX, c.homeY, c.homeZ - s * 2.2);
+        }
+      }
+    }
+
+    if (reducedMotion) return chairsMoving;
     animTime += step;
     const fAttr = frostGeo.attributes.position;
     for (let i = 0; i < frostCount; i++) {
@@ -370,6 +423,7 @@ export function makeParlorRoom(onLoad) {
       mAttr.setXY(i, x, y);
     }
     mAttr.needsUpdate = true;
+    return chairsMoving;
   };
 
   return room;

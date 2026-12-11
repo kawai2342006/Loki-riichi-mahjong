@@ -1,6 +1,6 @@
 import {
-  Color, DoubleSide, Group, LinearFilter, MathUtils, Mesh, PlaneGeometry,
-  SRGBColorSpace, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4
+  CanvasTexture, Color, DoubleSide, Group, LinearFilter, MathUtils, Mesh, MeshBasicMaterial,
+  PlaneGeometry, SRGBColorSpace, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4
 } from "three";
 
 // Registry of seats upgraded to the 2.5D Live2D layered character system.
@@ -21,13 +21,15 @@ export const live2dCast = {
     seatXOffset: 0.34,
     seatZOffset: -1.30,
     tableYaw: -0.44,
-    // Match Kohaku's exact seated head & torso proportions during full-body celebration jump
-    // (base.webp head is 298px vs pose-celebrate.webp 202px -> ~1.47x natural ratio; 1.38x keeps 1:1 visual scale + full viewport headroom!)
-    celebScale: 1.38,
-    celebCenterY: 3.40,
-    celebJumpY: 0.70,
-    celebWorldX: -0.22,
-    celebNoDepthClip: true,
+    // Grounded full-body celebration in the open right-side floor space (chair slides back out of the way!):
+    // Matches seated head/torso proportions (~1:1) and hops rhythmically on the floor (原地跳幾下) instead of flying over the table!
+    celebScale: 1.32,
+    celebCenterY: 2.84,
+    celebJumpY: 1.05,
+    celebWorldX: 1.78,
+    celebWorldZ: -1.18,
+    celebYawDelta: 0.54,
+    celebGrounded: true,
     previewHeight: 3.35
   },
   2: {
@@ -638,6 +640,21 @@ const live2dFragment = /* glsl */ `
   }
 `;
 
+function makeFloorShadowTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  g.addColorStop(0, "rgba(2, 6, 14, 0.78)");
+  g.addColorStop(0.45, "rgba(4, 10, 22, 0.42)");
+  g.addColorStop(1, "rgba(4, 10, 22, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
 function loadTexture(loader, url) {
   return new Promise((resolve, reject) => {
     loader.load(
@@ -803,6 +820,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   let meldGeometry = null, meldMaterial = null, meldMesh = null;
   let waveGeometry = null, waveMaterial = null, waveMesh = null;
   let celebrateGeometry = null, celebrateMaterial = null, celebrateMesh = null;
+  let celebShadowGeometry = null, celebShadowMaterial = null, celebShadowMesh = null;
 
   if (hasPoses) {
     discardGeometry = new PlaneGeometry(width, height, 64, 84);
@@ -920,8 +938,38 @@ export async function createLive2DPuppet(seat, options = {}) {
     celebrateMesh.position.y = isPreview
       ? celebHeight * 0.5 + 0.04
       : (cfg.celebCenterY ?? height * 0.54);
+    if (!isPreview && cfg.celebYawDelta) {
+      celebrateMesh.rotation.y = cfg.celebYawDelta;
+    }
     celebrateMesh.renderOrder = 3;
     celebrateMesh.visible = false;
+
+    if (!isPreview && cfg.celebGrounded) {
+      celebShadowGeometry = new PlaneGeometry(3.4, 1.9);
+      celebShadowMaterial = new MeshBasicMaterial({
+        map: makeFloorShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        opacity: 0
+      });
+      celebShadowMesh = new Mesh(celebShadowGeometry, celebShadowMaterial);
+      celebShadowMesh.name = "Live2D_CelebShadow_" + cfg.id;
+      // Compensate group.rotation.x (-0.06) so the shadow decal sits flat on floorLevel (-4.15)
+      celebShadowMesh.rotation.x = -Math.PI * 0.5 + 0.06;
+      const yaw = cfg.tableYaw ?? -0.44;
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const wx = cfg.celebWorldX ?? 0;
+      const wz = cfg.celebWorldZ ?? 0;
+      const groupWorldY = cfg.shoulderWorldY - meta.pivots.shoulderR[1] * height;
+      celebShadowMesh.position.set(
+        wx * cosY - wz * sinY,
+        (-4.11 - groupWorldY),
+        wx * sinY + wz * cosY
+      );
+      celebShadowMesh.renderOrder = 1;
+      celebShadowMesh.visible = false;
+    }
   }
 
   if (hasWavePose) {
@@ -978,6 +1026,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const group = new Group();
   group.name = "Live2DRoot_" + cfg.id;
   group.add(rig);
+  if (celebShadowMesh) group.add(celebShadowMesh);
 
   const state = {
     time: Math.random() * 6.0,
@@ -1247,18 +1296,29 @@ export async function createLive2DPuppet(seat, options = {}) {
           const fadeOut = 1.0 - MathUtils.smoothstep(airP, 0.86, 1.0);
           celebAlpha = fadeIn * fadeOut;
 
-          // 3 energetic bouncy parabolic hops while airborne!
+          // 3 energetic bouncy parabolic hops!
           const hopCount = 3.0;
           const hopT = (airP * hopCount) % 1.0;
-          // Parabolic jump arc 4*t*(1-t) stays crisp & airborne!
-          hopPhase = 4.0 * hopT * (1.0 - hopT);
-          // Stay visibly elevated above the table across all 3 bounces, descending cleanly at the very end
-          const baseAir = MathUtils.smoothstep(ac, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(airP, 0.82, 1.0));
-          jumpArcY = baseAir * (0.52 + 0.48 * hopPhase);
+          if (cfg.celebGrounded && !isPreview) {
+            // Grounded floor hopping (原地跳三下): brief landing cushion (0..0.16) then crisp bounce off floor (0.16..1.0)!
+            if (hopT < 0.16) {
+              hopPhase = 0.0;
+              crouchDip = Math.sin((hopT / 0.16) * Math.PI) * 0.42;
+            } else {
+              const u = (hopT - 0.16) / 0.84;
+              hopPhase = 4.0 * u * (1.0 - u);
+            }
+            jumpArcY = hopPhase * fadeIn * fadeOut;
+          } else {
+            // Parabolic jump arc 4*t*(1-t) stays crisp & airborne for Seat 2 behind table!
+            hopPhase = 4.0 * hopT * (1.0 - hopT);
+            const baseAir = MathUtils.smoothstep(ac, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(airP, 0.82, 1.0));
+            jumpArcY = baseAir * (0.52 + 0.48 * hopPhase);
+          }
           // Playful alternating left/right joy tilt on each jump!
           const hopIndex = Math.floor(airP * hopCount);
           const tiltDir = hopIndex % 2 === 0 ? 1.0 : -1.0;
-          jumpTilt = tiltDir * hopPhase * 0.085 * fadeOut;
+          jumpTilt = tiltDir * hopPhase * (cfg.celebGrounded ? 0.065 : 0.085) * fadeOut;
           cheerWave = Math.sin(ac * 11.0) * celebAlpha;
         }
       }
@@ -1362,9 +1422,10 @@ export async function createLive2DPuppet(seat, options = {}) {
       const mWorldX = -mGather * 0.55 + mPullPos * 0.44;
       const mWorldZ = mGather * 0.42 - mPullPos * 1.25;
 
-      // Seat 1 Celebration jump: spring cleanly UP right above her seat at true 1:1 seated body scale!
-      const cWorldX = celebAlpha * (cfg.celebWorldX ?? -0.22);
-      const cWorldZ = 0;
+      // Seat 1 Celebration jump: step into the open right-side floor space (where chair slid back)
+      // and hop joyfully on the spot (原地跳幾下), completely outside the table & revealed tiles!
+      const cWorldX = celebAlpha * (cfg.celebWorldX ?? 1.78);
+      const cWorldZ = celebAlpha * (cfg.celebWorldZ ?? -1.18);
 
       const totalWX = dWorldX + mWorldX + cWorldX;
       const totalWZ = dWorldZ + mWorldZ + cWorldZ;
@@ -1481,6 +1542,13 @@ export async function createLive2DPuppet(seat, options = {}) {
       uc.uCheerWave.value = cheerWave;
       uc.uOpacity.value = celebOpacity;
     }
+    if (celebShadowMesh && celebShadowMaterial) {
+      celebShadowMesh.visible = celebOpacity > 0.01;
+      // Shadow sharpens & widens when feet land on floor, softens & shrinks at peak of each hop!
+      const sScale = 1.0 - hopPhase * 0.28;
+      celebShadowMesh.scale.set(sScale, sScale, 1);
+      celebShadowMaterial.opacity = celebOpacity * (0.62 - hopPhase * 0.28);
+    }
   }
 
   // Exact world position right beneath her outstretched right fingertips so the 3D mahjong tile stays glued!
@@ -1552,6 +1620,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     waveMaterial?.dispose();
     celebrateGeometry?.dispose();
     celebrateMaterial?.dispose();
+    celebShadowGeometry?.dispose();
+    celebShadowMaterial?.map?.dispose();
+    celebShadowMaterial?.dispose();
     armR?.geometry.dispose();
     armR?.material.dispose();
     armL?.geometry.dispose();

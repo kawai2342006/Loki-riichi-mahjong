@@ -1002,7 +1002,11 @@ export class MahjongBoard {
       const cast = this.cast.tick(now);
       const roomDt = Math.max(0, (now - (this.lastRoomTick ?? now)) / 1000);
       this.lastRoomTick = now;
-      this.room?.userData?.update?.(roomDt, matchMedia("(prefers-reduced-motion: reduce)").matches);
+      const roomMoving = Boolean(this.room?.userData?.update?.(
+        roomDt,
+        matchMedia("(prefers-reduced-motion: reduce)").matches,
+        cast.celebrating
+      ));
       if (this.trip) {
         this.renderer.shadowMap.needsUpdate = true;
         const { tile, start: start2, end, scale, seat, age, live2d, holdSec, flySec } = this.trip;
@@ -1097,7 +1101,7 @@ export class MahjongBoard {
       }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
       this.renderer.render(this.scene, this.camera);
-      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || cast.animating) this.paint();
+      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || cast.animating || roomMoving) this.paint();
       else {
         const delay = Math.min(this.hasDora ? nextSheen : Infinity, cast.wake);
         if (Number.isFinite(delay)) this.sheenTimer = setTimeout(() => this.paint(), delay);

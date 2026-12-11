@@ -207,6 +207,7 @@ export class ParlorCast {
 
   tick(now) {
     let animating = false, wake = Infinity;
+    const celebrating = new Set();
     for (const [seat, actor] of this.actors) {
       const elapsed = Math.max(0, now - actor.last) / 1000;
       actor.last = now;
@@ -217,6 +218,7 @@ export class ParlorCast {
           actor.nextBlink = now + 2900 + Math.random() * 2300;
         }
         actor.puppet.update(elapsed, reduced);
+        if (actor.puppet.isCelebrating()) celebrating.add(seat);
         if (!reduced) animating = true;
         continue;
       }
@@ -241,7 +243,7 @@ export class ParlorCast {
         wake = Math.min(wake, Math.max(18, actor.nextBlink - now));
       }
     }
-    return { animating, wake };
+    return { animating, wake, celebrating };
   }
 
   reset() {
