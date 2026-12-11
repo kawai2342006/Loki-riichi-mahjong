@@ -21,6 +21,13 @@ export const live2dCast = {
     seatXOffset: 0.34,
     seatZOffset: -1.30,
     tableYaw: -0.44,
+    // Match Kohaku's exact seated head & torso proportions during full-body celebration jump
+    // (base.webp head is 298px vs pose-celebrate.webp 202px -> ~1.47x natural ratio; 1.38x keeps 1:1 visual scale + full viewport headroom!)
+    celebScale: 1.38,
+    celebCenterY: 3.40,
+    celebJumpY: 0.70,
+    celebWorldX: -0.22,
+    celebNoDepthClip: true,
     previewHeight: 3.35
   },
   2: {
@@ -883,13 +890,16 @@ export async function createLive2DPuppet(seat, options = {}) {
     meldMesh.renderOrder = 2;
     meldMesh.visible = false;
 
-    const celebHeight = isPreview ? height * 1.04 : Math.min(height * 0.72, 5.75);
+    const celebHeight = isPreview
+      ? height * (cfg.celebScale ? Math.min(cfg.celebScale, 1.16) : 1.04)
+      : (cfg.celebScale ? height * cfg.celebScale : Math.min(height * 0.72, 5.75));
     const celebWidth = celebHeight * (meta.celebratePose?.aspect ?? meta.aspect);
     celebrateGeometry = new PlaneGeometry(celebWidth, celebHeight, 48, 64);
     celebrateMaterial = new ShaderMaterial({
       name: "Live2D Celebrate · " + cfg.id,
       transparent: true,
       depthWrite: false,
+      depthTest: !(cfg.celebNoDepthClip && !isPreview),
       side: DoubleSide,
       toneMapped: false,
       vertexShader: live2dCelebrateVertex,
@@ -907,7 +917,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     });
     celebrateMesh = new Mesh(celebrateGeometry, celebrateMaterial);
     celebrateMesh.name = "Live2D_Celebrate_" + cfg.id;
-    celebrateMesh.position.y = isPreview ? celebHeight * 0.5 + 0.08 : height * 0.54;
+    celebrateMesh.position.y = isPreview
+      ? celebHeight * 0.5 + 0.04
+      : (cfg.celebCenterY ?? height * 0.54);
     celebrateMesh.renderOrder = 3;
     celebrateMesh.visible = false;
   }
@@ -1327,7 +1339,7 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     // Whole-character rig motion (seat-aware world directions so side seats NEVER slide along wrong axes!)
     const crouchY = -crouchDip * (isPreview ? 0.14 : 0.32);
-    const jumpLiftY = jumpArcY * (isPreview ? 0.44 : (hasPoses ? 1.02 : 0.85));
+    const jumpLiftY = jumpArcY * (isPreview ? 0.40 : (cfg.celebJumpY ?? (hasPoses ? 1.02 : 0.85)));
 
     if (isRightSeat) {
       // Convert desired world-space displacements (wx, wz) cleanly into rig-local coords under tableYaw
@@ -1350,8 +1362,8 @@ export async function createLive2DPuppet(seat, options = {}) {
       const mWorldX = -mGather * 0.55 + mPullPos * 0.44;
       const mWorldZ = mGather * 0.42 - mPullPos * 1.25;
 
-      // Seat 1 Celebration jump: spring cleanly UP & slightly toward table center (-X)
-      const cWorldX = -celebAlpha * 0.42;
+      // Seat 1 Celebration jump: spring cleanly UP right above her seat at true 1:1 seated body scale!
+      const cWorldX = celebAlpha * (cfg.celebWorldX ?? -0.22);
       const cWorldZ = 0;
 
       const totalWX = dWorldX + mWorldX + cWorldX;
