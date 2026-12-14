@@ -10,7 +10,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { robinUrl, createRobin } from "./robin-player.mjs";
+import { robinUrl, kohakuUrl, createRobin } from "./robin-player.mjs";
 
 // Stage tile is local to the inspection window, independent of the live deck.
 function tileProp() {
@@ -36,8 +36,8 @@ function tileProp() {
   tile.visible = false;
   return tile;
 }
-export async function openRobinPreview(host, onMotion) {
-  const avatar = createRobin(await new GLTFLoader().loadAsync(robinUrl), true);
+export async function openRobinPreview(host, onMotion, seat = 2) {
+  const avatar = createRobin(await new GLTFLoader().loadAsync(seat === 1 ? kohakuUrl : robinUrl), true, seat);
   if (!host.isConnected) {
     avatar.dispose();
     return null;
@@ -65,7 +65,7 @@ export async function openRobinPreview(host, onMotion) {
   host.removeAttribute("role");
   host.setAttribute("role", "group");
   canvas.tabIndex = 0;
-  canvas.setAttribute("aria-label", "知更鳥 3D 模型。方向鍵旋轉，加減鍵縮放，Home 重設視角");
+  canvas.setAttribute("aria-label", (seat === 1 ? "琥珀" : "知更鳥") + " 3D 模型。方向鍵旋轉，加減鍵縮放，Home 重設視角");
   host.append(canvas, controls);
   let yaw = -0.24,
     tilt = 0.065,

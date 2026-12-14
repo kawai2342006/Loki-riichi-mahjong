@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
-<title>雀研室　知更鳥 · 3D 試演</title>
+<title>雀研室　知更鳥與琥珀 · 3D 試演</title>
 <style>
 :root {
   color-scheme:dark;
@@ -39,7 +39,7 @@ section{position:relative;min-height:0}
 #parlor{container-type:size}
 #field,#field canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 #notice{position:absolute;inset:46% auto auto 50%;transform:translateX(-50%);padding:13px 22px;border-radius:10px;color:#effaff;background:#101c30ed;z-index:5}
-#notice:empty,#opposite-status:empty{display:none}
+#notice:empty,.switch small:empty{display:none}
 .tag{position:absolute;top:var(--seat-y);left:var(--seat-x);transform:translate(-50%,-50%);color:#f5f7ff;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap;border:1px solid #8adcf678;border-radius:5px;background:#0a1729de;box-shadow:0 3px 12px #0006}
 .tag em{font:600 12px var(--sans);color:#a9dfed;margin-right:8px}
 .group{gap:5px}
@@ -54,6 +54,16 @@ section{position:relative;min-height:0}
 #model .inspect-robin span{color:#c0d3f0}
 #model .inspect-robin button[aria-pressed=true]{background:#23466d;color:#e4f9ff}
 @media(max-width:1170px){button,a,select{font-size:13px;padding-inline:10px}.right small{display:none}}
+#actions button,#actions select{padding-inline:clamp(7px,1vw,16px)}
+.switch small:not(:empty){position:absolute;left:18px;bottom:75px;background:#0e192a;color:#ffd998;padding:9px}
+#right-status{left:190px}
+#actor{border-color:#b49058}
+@media(max-width:1220px){
+  #actions button,#actions select,#actor{padding-inline:7px;font-size:13px}
+  #actions,.right{gap:5px}
+  #cam-label,.right label,h1 small{display:none}
+}
+@media(max-width:1050px){#actions{padding-inline:7px}.switch{gap:3px}}
 /*DIAL*/
 /*CONTROLS*/
 </style>
@@ -61,9 +71,9 @@ section{position:relative;min-height:0}
 <body>
 <main>
 <header>
-<h1><svg width="33" height="33" viewBox="0 0 40 40" fill="#f4d59b" aria-hidden="true"><path d="M21 1a18.5 18.5 0 1 0 18 22A16.7 16.7 0 0 1 21 1Z"/><path d="M27 3Q26 12 18 13Q26 15 27 24Q29 15 36 13Q29 12 27 3Z"/></svg>雀研室<small>知更鳥</small></h1>
+<h1><svg width="33" height="33" viewBox="0 0 40 40" fill="#f4d59b" aria-hidden="true"><path d="M21 1a18.5 18.5 0 1 0 18 22A16.7 16.7 0 0 1 21 1Z"/><path d="M27 3Q26 12 18 13Q26 15 27 24Q29 15 36 13Q29 12 27 3Z"/></svg>雀研室<small>蒼霜和風</small></h1>
 <nav aria-label="觀看模式"><button id="see-table" aria-pressed="true">牌桌對照</button><button id="see-model" aria-pressed="false">角色鑑賞</button></nav>
-<div class="right"><small>蒼霜和風　／　對家</small><a id="save" download="robin.glb">下載模型 ↓</a></div>
+<div class="right"><label for="actor">試演角色</label><select id="actor"><option value="2">對家 · 知更鳥</option><option value="1">下家 · 琥珀</option></select><a id="save" download="robin.glb">下載模型 ↓</a></div>
 </header>
 <section id="parlor">
 <div class="table moon-view">
@@ -72,11 +82,13 @@ section{position:relative;min-height:0}
 <div class="tag"><em>下家</em>琥珀</div><div class="tag"><em>對家</em>知更鳥</div><div class="tag"><em>上家</em>西斯妮</div>
 </div>
 </section>
-<section id="model" hidden><div class="character-stage" aria-label="知更鳥模型"></div></section>
+<section id="model" hidden><div class="character-stage" aria-label="3D 模型"></div></section>
 <div id="notice" role="status">載入牌桌中…</div>
 <footer id="actions">
 <div class="switch"><label for="opposite-style">對家</label><select id="opposite-style"><option value="3d">立體 3D</option><option value="2d">原畫 2.5D</option></select>
-<small id="opposite-status" role="status"></small></div>
+<small id="opposite-status" role="status"></small>
+<label for="right-style">下家</label><select id="right-style"><option value="3d">立體 3D</option><option value="2d">原畫 2.5D</option></select>
+<small id="right-status" role="status"></small></div>
 <div class="group">
 <button data-cue="draw">摸牌</button><button data-cue="discard">出牌</button><button data-cue="pon">碰</button><button data-cue="reach">立直</button>
 <button data-cue="tsumo">自摸</button><button data-cue="reveal">慶祝</button><button data-cue="reset">重設</button>

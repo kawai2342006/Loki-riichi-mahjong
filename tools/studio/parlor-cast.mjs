@@ -4,7 +4,7 @@ import { parlorSeatAngles, parlorSeatPositions } from "./parlor-room.mjs";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
 import { createLive2DPuppet, hasLive2DSeat } from "./live2d-puppet.mjs";
 
-import { createRobin, robinUrl } from "./robin-player.mjs";
+import { createRobin, robinUrl, kohakuUrl } from "./robin-player.mjs";
 
 const castFiles = [null, "kohaku", "tsukiyo", "aoba"];
 const gestures = {
@@ -130,32 +130,40 @@ export class ParlorCast {
     this.animations = matchMedia("(prefers-reduced-motion: reduce)");
     this.disposed = false;
     this.loader = new GLTFLoader();
-    this.select = document.querySelector("#opposite-style");
-    this.status = document.querySelector("#opposite-status");
-    this.generation = 0;
-    this.switchOpponent = () => this.load(this.loader, 2);
-    this.select?.addEventListener("change",this.switchOpponent);
+    this.rows = new Map();
+    this.switches = new Map();
+    for (const [seat, id, kind, url] of [[1, "right", "kohaku", kohakuUrl], [2, "opposite", "robin", robinUrl]]) {
+      const select = document.querySelector("#" + id + "-style");
+      const status = document.querySelector("#" + id + "-status");
+      const switchActor = () => this.load(this.loader, seat);
+      this.switches.set(seat, { select, status, switchActor, revision: 0, kind, url });
+      select?.addEventListener("change", switchActor);
+    }
     for (let seat = 1; seat <= 3; seat++) this.load(this.loader, seat);
   }
 
   async load(loader, seat) {
-    const rev=seat===2 ? ++this.generation : 0;
-    const stale=()=>this.disposed || (seat===2 && rev!==this.generation);
-    const show=msg=>{if(seat===2 && this.status && !stale())this.status.textContent=msg;};
+    const slot = this.switches.get(seat);
+    const request = slot ? ++slot.revision : 0;
+    const stale = () => this.disposed || (slot && request !== slot.revision);
+    const show = message => {
+      if (slot?.status && !stale()) slot.status.textContent = message;
+    };
     try {
       let actor;
-      if(seat===2 && this.select?.value!=="2d"){
+      let fallback = false;
+      if (slot && slot.select?.value !== "2d") {
         show("載入 3D 中…");
         try {
-          const puppet=createRobin(await loader.loadAsync(robinUrl));
-          actor={kind:"robin",model:puppet.model,puppet,last:performance.now(),nextBlink:performance.now()+2700};
-        } catch(error) {
-          if(stale())return;
-          console.warn("Robin 3D unavailable, loading original artwork",error);
-          if(this.select)this.select.value="2d";
-          show("3D 載入失敗，已切回原畫");
+          const puppet = createRobin(await loader.loadAsync(slot.url), false, seat);
+          actor = { kind: slot.kind, model: puppet.model, puppet, last: performance.now(), nextBlink: performance.now() + 2700 };
+        } catch (error) {
+          if (stale()) return;
+          console.warn(slot.kind + " 3D unavailable, loading original artwork", error);
+          if (slot.select) slot.select.value = "2d";
+          fallback = true;
         }
-      } else show("");
+      }
       if (!actor && hasLive2DSeat(seat)) {
         const puppet = await createLive2DPuppet(seat, {
           tint: 0xfff7f0,
@@ -176,7 +184,9 @@ export class ParlorCast {
         catch (error) { release({ model:gltf.scene }); throw error; }
       }
       if(stale()){release(actor);return;}
-      if(actor.kind==="robin")show("");
+      show(fallback ? "3D 載入失敗，已切回原畫" : "");
+      actor.puppet?.setRow?.(this.rows.get(seat));
+      actor.puppet?.update(0, this.animations.matches);
       release(this.actors.get(seat));
       this.actors.set(seat, actor);
       this.labels[seat].dataset.renderType=actor.kind??"model";
@@ -189,6 +199,11 @@ export class ParlorCast {
     }
   }
 
+  setRow(seat, row) {
+    this.rows.set(seat, row);
+    this.actors.get(seat)?.puppet?.setRow?.(row);
+  }
+
   cue(event, now = performance.now()) {
     if (this.animations.matches || !event) return;
     const gesture = gestures[event.kind];
@@ -198,8 +213,8 @@ export class ParlorCast {
       const actor = this.actors.get(seat);
       if (!actor) continue;
       if (actor.puppet) {
-        if(actor.kind==="robin")actor.last=now;
-        actor.puppet.triggerCue(event.kind, gesture.time * 1.35);
+        if (actor.puppet.setRow) actor.last = now;
+        actor.puppet.triggerCue(event.kind, gesture.time * 1.35, event.drawSeconds);
       } else {
         actor.cue = { gesture, started:now, kind:event.kind };
       }
@@ -271,7 +286,7 @@ export class ParlorCast {
         wake = Math.min(wake, Math.max(18, actor.nextBlink - now));
       }
     }
-    return { animating, wake, celebrating, rise:this.actors.get(2)?.puppet?.rise?.()??0 };
+    return { animating, wake, celebrating, rise: Math.max(this.actors.get(2)?.puppet?.rise?.() ?? 0, this.actors.get(1)?.puppet?.rise?.() ?? 0) };
   }
 
   reset() {
@@ -288,7 +303,7 @@ export class ParlorCast {
 
   dispose() {
     this.disposed = true;
-    this.select?.removeEventListener("change",this.switchOpponent);
+    for (const slot of this.switches.values()) slot.select?.removeEventListener("change", slot.switchActor);
     for (const [seat, actor] of this.actors) {
       this.labels[seat].removeAttribute("data-character-model");
       delete this.labels[seat].dataset.renderType;

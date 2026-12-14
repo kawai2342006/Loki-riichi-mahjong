@@ -221,7 +221,10 @@ async function openLive2DPreview(host, seat, onManualMotion) {
 }
 
 export async function openCharacterPreview(host, seat, onManualMotion) {
-  if (seat === 2 && document.querySelector("#opposite-style")?.value !== "2d") return openRobinPreview(host,onManualMotion);
+  const selector = seat === 1 ? "#right-style" : "#opposite-style";
+  if ((seat === 1 || seat === 2) && document.querySelector(selector)?.value !== "2d") {
+    return openRobinPreview(host, onManualMotion, seat);
+  }
   if (hasLive2DSeat(seat)) {
     return openLive2DPreview(host, seat, onManualMotion);
   }

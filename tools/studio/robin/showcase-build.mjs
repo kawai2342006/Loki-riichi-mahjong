@@ -7,6 +7,7 @@ const root = new URL("../../../", import.meta.url);
 const read = (p) => readFile(new URL(p, root), "utf8");
 const paths = [
   "studio/models/parlor/robin.glb",
+  "studio/models/parlor/kohaku-blender.glb",
   "studio/images/miyabi-frost-felt-3d.webp",
   "studio/images/table-tile-atlas.png",
   "themes/miyabi-frost/stick-h.webp",
@@ -73,7 +74,7 @@ const html = template
   .replace("/*ASSETS*/", () => JSON.stringify(assets))
   .replace("__THREE_NOTICE__", () => readLicense);
 async function save(source) {
-  const path = process.argv[2] ?? "Riichi-Robin-Preview.html";
+  const path = process.argv[2] ?? "Riichi-Duet.html";
   await writeFile(path, source);
   console.log("Created", path, Math.round(source.length / 1024), "KB");
 }

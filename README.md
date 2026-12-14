@@ -7,13 +7,15 @@
 
 對局同牌譜保存在目前瀏覽器。用同一個 Pages 網址更新檔案，可以繼續讀取原有存檔。
 
-## 知更鳥 3D 對照版 · 2026.12.14
+## 知更鳥與琥珀 · 牌桌雙人 3D 更新 · 2026.12.14
 
-呢版以你提供嘅專案為底，開發分支係 `feat/live2d-characters`。上面兩條連結指向原有公開網站。未部署之前，請用本機版睇新角色。
+呢版喺 `feat/live2d-characters` 開發。上面兩條連結指向原有公開網站，新角色可以先喺本機試。
 
-- **同局比較**　開雀研室，撳「鏡頭」→「對家 · 知更鳥」，切換「立體 3D」同「原畫 2.5D」。左右兩家保持原畫，切換唔會重新派牌。
-- **近睇模型**　開「測試模式」→「對家 · 知更鳥」→「3D 角色」。拖曳旋轉、滾輪縮放，可以直接揀全身、半身、特寫同正、側、背面。
-- **只睇演出**　另附嘅 `Riichi-Robin-Preview.html` 可下載到 PC 雙擊離線開啟。用「牌桌對照」睇固定牌局動作，用「角色鑑賞」轉動模型。右上角可下載 GLB。正式對局、牌譜同 Mortal 要喺雀研室開啟。
+- **睇摸牌同慶祝**　由「測試模式」揀對家知更鳥或下家琥珀，按「摸牌」睇手掌讓位同新牌入列。試「自摸」或「榮和」，開牌後就會單手叉腰、舉拳跳起。慶祝用表情同動作表達，無新增配音。
+- **同局比較**　撳「鏡頭」獨立切換知更鳥同琥珀嘅「立體 3D」或「原畫 2.5D」。上家西斯妮沿用原畫。同一牌局可以即時比較。
+- **近睇模型**　喺「測試模式」揀角色再撳「3D 角色」。拖曳旋轉、滾輪縮放，可以直接揀全身、半身、特寫同正、側、背面。
+- **離線試演**　另附 `Riichi-Duet.html`，下載到 PC 雙擊開啟。右上角「試演角色」切換對家或下家，同一位置可以下載對應 GLB。用「牌桌對照」試動作，用「角色鑑賞」轉動模型。正式對局、牌譜同 Mortal 仍然喺雀研室開啟。
+- **再製作**　另附 `Kohaku-Workshop.zip` 包含 Blender 4.3 原檔、Unity 6 試演工程同已接入牌桌嘅 GLB。Unity 工程待喺 Editor 實機試播。工程毋須上傳 GitHub Pages。
 
 ## 專案結構
 
@@ -40,7 +42,7 @@ assets/
     custom/                  自訂頭像、橫幅、桌布、牌背同風盤
     models/live-scoreboard/  直播記分板經典款嘅 GLB 模型同 Sculta 原稿
     models/sakura/           櫻嘅 3D 角色模型同眨眼、揮手動畫
-    models/parlor/           對家知更鳥嘅 robin.glb 同舊版模型
+    models/parlor/           robin.glb、kohaku-blender.glb 同舊版模型
     live2d/                  琥珀、知更鳥、西斯妮嘅 2.5D 原畫與動作
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
@@ -49,7 +51,9 @@ Mortal-notices/              Mortal 與 ONNX Runtime 授權、來源及建置說
 README.md
 STUDIO-PROMPTS.md            兩組可複製的素材生成提示詞
 tools/studio/                3D 渲染及角色模型嘅建置原始碼
-tools/studio/robin/          知更鳥造型、衣飾、動作與離線預覽建置
+tools/studio/robin/          知更鳥造型、衣飾、共用動作同離線預覽建置
+tools/studio/kohaku.py       在 Blender 建立琥珀並匯出 GLB
+tools/studio/rack-hands.mjs  牌列兩端手腕定位、讓位同入牌時間
 docs/LIVE2D_HANDOFF.md       渲染分工、建置與測試記錄
 ```
 
@@ -61,13 +65,13 @@ docs/LIVE2D_HANDOFF.md       渲染分工、建置與測試記錄
 
 ## 用 GitHub 網頁更新
 
-1. 確認目標分支係 `feat/live2d-characters`，並且已經有今次提供嘅三位 2.5D 角色版本。如果分支有更新嘅改動，請先比較差異。
-2. 解壓 `Riichi-Robin-Update.zip`。喺儲存庫根目錄選 **Add file → Upload files**，拖入解壓後嘅 `assets/`、`tools/`、`docs/`、`riichi-studio.html` 同 `README.md`。保留路徑，唔好額外包多一層目錄。原有資料夾入面未涉及嘅檔案要保留。
-3. 提交前核對有 `assets/studio/models/parlor/robin.glb` 同 `assets/studio/js/table-3d.js`。更新包已經編譯好，唔使上傳獨立預覽、完整 ZIP 或 `node_modules/`。開發分支驗收同正式發布分開處理。
+1. 確認目標分支係 `feat/live2d-characters`，並且已經有原本三位 2.5D 角色版本或知更鳥 3D 對照版。如果分支有更新嘅改動，請先比較差異。
+2. 解壓 `Riichi-Duet-Update.zip`。喺儲存庫根目錄選 **Add file → Upload files**，拖入解壓後嘅 `assets/`、`tools/`、`docs/`、`riichi-studio.html` 同 `README.md`。保留路徑，唔好額外包多一層目錄。原有資料夾入面未涉及嘅檔案要保留。
+3. 提交前核對 `assets/studio/models/parlor/` 有 `robin.glb` 同 `kohaku-blender.glb`，亦有更新 `assets/studio/js/table-3d.js`。更新包已經編譯好，唔使上傳獨立預覽、完整 ZIP 或 `node_modules/`。開發分支驗收同正式發布分開處理。
 
 ## 本機試玩
 
-完整包 `Riichi-Robin-Full.zip` 可直接解壓去新資料夾。已有同版本專案就將更新包內容合併到有 `riichi-studio.html` 嗰層，遇到同名檔案先覆蓋。Windows 已安裝 Python 並有 `python` 指令嘅話，可以用原有 `start.bat` 開測試模式。
+完整包 `Riichi-Duet-Full.zip` 可直接解壓去新資料夾。已有同版本專案就將更新包內容合併到有 `riichi-studio.html` 嗰層，遇到同名檔案先覆蓋。Windows 已安裝 Python 並有 `python` 指令嘅話，可以用原有 `start.bat` 開測試模式。
 
 PC 瀏覽器需要支援 WebGL 2。亦可以喺專案根目錄執行以下指令。
 
@@ -85,13 +89,13 @@ python -m http.server 8766 --bind 127.0.0.1
 
 ## 測試模式
 
-撳雀研室頂部嘅「測試模式」，再揀自家、下家、對家或上家。點「吃」「碰」「大明槓」「暗槓」「加槓」「立直」「榮和」或「自摸」即刻播放。再次點同一個動作可重播，亦可以用「停止／重設」返回起始牌姿。和牌演出完成後會停留喺亮牌畫面。
+撳雀研室頂部嘅「測試模式」，再揀自家、下家、對家或上家。點「摸牌」「吃」「碰」「大明槓」「暗槓」「加槓」「立直」「榮和」或「自摸」即刻播放。再次點同一個動作可重播，亦可以用「停止／重設」返回起始牌姿。和牌演出完成後會停留喺亮牌畫面。
 
 測試牌局同正式存檔分開，返回對局就可以接住打。測試模式沿用正式牌桌、角色素材同演出。要加另一個固定牌姿，可以由 `assets/studio/js/test-scenarios.js` 嘅場景開始修改。
 
 ### 3D 角色
 
-對家預覽同牌桌共用 `assets/studio/models/parlor/robin.glb`。試「打牌」時可以由側面睇手指同牌嘅相對位置，試「慶祝」時建議先揀全身。系統啟用「減少動態效果」時，部分自動演出會停用。
+知更鳥同琥珀嘅預覽各自同牌桌共用同一份 GLB。試「打牌」時可以由側面睇手指同牌嘅相對位置，試「慶祝」時建議先揀全身。系統啟用「減少動態效果」時，部分自動演出會停用。
 
 自家櫻保留 `assets/studio/models/sakura/sakura.glb`，內含 `Blink` 同 `Wave`。重建櫻用 `tools/studio/make-sakura.mjs` 同 `npm run model:sakura`。
 
@@ -99,16 +103,17 @@ python -m http.server 8766 --bind 127.0.0.1
 
 | 位置 | 角色 | 實戰資源 |
 | --- | --- | --- |
-| 下家 · 右 | 琥珀 | `assets/studio/live2d/kohaku/` |
+| 下家 · 右 | 琥珀 | 預設 `assets/studio/models/parlor/kohaku-blender.glb`，原畫 `assets/studio/live2d/kohaku/` |
 | 對家 · 中 | 知更鳥 | 預設 `assets/studio/models/parlor/robin.glb`，原畫 `assets/studio/live2d/tsukiyo/` |
 | 上家 · 左 | 西斯妮 | `assets/studio/live2d/cissnei/` |
 
-若 3D 對家檔案載入失敗，牌桌會自動切回原畫。可以喺「鏡頭」查看提示。原有頭像同榮和、自摸切入繼續使用 `assets/studio/characters/` 嘅插畫。立體牌桌加入冰花牌背、瓷白牌面、金屬包角、風盤飾件、立直棒、座椅同流蘇吊燈。模型與動作嘅重建方法見 [技術交接](docs/LIVE2D_HANDOFF.md)。
+若其中一個 3D 角色載入失敗，該座位會自動切回原畫。可以喺「鏡頭」查看提示。原有頭像同榮和、自摸切入繼續使用 `assets/studio/characters/` 嘅插畫。立體牌桌加入冰花牌背、瓷白牌面、金屬包角、風盤飾件、立直棒、座椅同流蘇吊燈。模型與動作嘅重建方法見 [技術交接](docs/LIVE2D_HANDOFF.md)。
 
 ## 版本記錄
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.14 · 雙人 3D | 琥珀 Blender 模型接入下家，新增摸牌測試。知更鳥雙手跟隨牌列，右手帶牌入列，開心舉拳慶祝。 |
 | 2026.12.14 · 知更鳥 3D 對照版 | 對家立體模型及 11 段動畫、同場切換 2.5D、可旋轉鑑賞、蒼霜和風牌桌及道具細節。 |
 | 2026.12.09 · 插畫角色與鏡頭 | 四位 3D 角色換上重塑面形、細線、寶石虹膜同柔邊賽璐珞上色。頂列新增即時遠近及俯仰調整，設定會記住。 |
 | 2026.12.09 · 月見茶屋 | PC 實戰加入三位坐枱嘅和風 3D 電腦對手，手部姿勢跟隨牌局動作。牌桌改用較低視角，中央風盤按透視取景。 |
