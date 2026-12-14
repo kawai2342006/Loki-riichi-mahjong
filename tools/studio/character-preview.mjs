@@ -1,3 +1,4 @@
+import { openRobinPreview } from "./robin-preview.mjs";
 import {
   AnimationMixer, Box3, BoxGeometry, CanvasTexture, Group, HemisphereLight, LoopOnce,
   Mesh, MeshBasicMaterial, NeutralToneMapping, OrthographicCamera, PerspectiveCamera,
@@ -220,6 +221,7 @@ async function openLive2DPreview(host, seat, onManualMotion) {
 }
 
 export async function openCharacterPreview(host, seat, onManualMotion) {
+  if (seat === 2 && document.querySelector("#opposite-style")?.value !== "2d") return openRobinPreview(host,onManualMotion);
   if (hasLive2DSeat(seat)) {
     return openLive2DPreview(host, seat, onManualMotion);
   }

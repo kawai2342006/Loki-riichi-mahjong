@@ -884,6 +884,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     0 0 18px #5ce2ff38;
 }
 .moon-view .moon-dial {
+  container-type: size;
   left: var(--dial-x, 50%);
   top: var(--dial-y, 50%);
   width: clamp(88px, var(--dial-width, 16cqw), 208px);
@@ -894,11 +895,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .moon-view .dial-readout { gap: 1px; inset: 25% 25%; }
 .moon-view .dial-round { font-size: clamp(9px, 10cqw, 23px); }
 .moon-view .dial-count { font-size: clamp(8px, 7.8cqw, 15px); }
-.moon-view .dial-wind { width: 13.5%; font-size: clamp(8px, 9.5cqw, 19px); }
-.moon-view .dial-points { font-size: clamp(8px, 8.7cqw, 18px); }
+.moon-view .dial-wind { width: min(13.5%, 22cqh); font-size: clamp(8px, min(9.5cqw, 15cqh), 19px); }
+.moon-view .dial-points { font-size: clamp(8px, min(8.7cqw, 15.5cqh), 18px); }
+.moon-view .moon-dial:not([data-low-view]) .dial-seat:is([data-seat="1"],[data-seat="3"]) .dial-points {
+  font-size: clamp(8px, min(8.7cqw, 12.2cqh), 16px);
+}
 .moon-view .moon-dial[data-low-view] { height: clamp(43px, var(--dial-height), 62px); }
-.moon-view [data-low-view] .dial-readout { gap: 0; inset: 23% 27%; }
-.moon-view [data-low-view] .dial-round { font-size: clamp(8px, 7.5cqw, 13px); }
+.moon-view [data-low-view] .dial-readout { display:flex; align-items:center; justify-content:center; gap: 4px; inset: 31% 26%; }
+.moon-view [data-low-view] .dial-round { font-size: clamp(8px, 6.6cqw, 12px); white-space: nowrap; }
 .moon-view [data-low-view] .dial-count { font-size: clamp(7px, 6.2cqw, 10px); }
 .moon-view [data-low-view] .dial-points { font-size: clamp(7px, 6.4cqw, 12px); transform: translate(-50%, -50%); }
 .moon-view [data-low-view] .dial-wind { width: 11%; max-width: 14px; font-size: clamp(7px, 7cqw, 11px); }
@@ -1160,10 +1164,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .moon-enabled .hand-title h2, .moon-enabled .hand-live { color: #dcf6ff; }
 .moon-enabled .turn-info, .moon-enabled .hint { color: #9fc2dc; border-color: #3f6785; }
 .moon-enabled .hand-tile .tile:not(.dora-tile) {
-  background: linear-gradient(155deg, #ffffff, #faf8f1 52%, #eee8db);
-  border-color: #d6dce2;
-  border-bottom-color: #1c3f60;
-  box-shadow: 0 3px 8px #020814ad, inset 0 1px 0 #ffffff;
+  background: linear-gradient(128deg, #ffffff 8%, #fffefa 34%, #f5f4ef 76%, #e2e7ee);
+  border-color: #bbc2cf;
+  border-bottom-color: #285476;
+  box-shadow: 0 4px 9px #020814a8, inset 0 0 0 2px #ffffffb0, inset 0 -3px 0 #c2ccdc;
 }
 .moon-enabled .hand-tile.sel .tile { outline-color: #78eeff; box-shadow: 0 0 12px #5ee8ff77, 0 4px 10px #020814b8; }
 .moon-enabled .hand-tile.best .tile:not(.dora-tile) { border-color: #8ee8d8; border-bottom-color: #2c6d78; }
@@ -1370,3 +1374,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Review actions */
 .coach-actions { display: flex; flex: none; flex-wrap: wrap; gap: .25rem; }
+
+.opponent-options { align-items:center; padding-top:8px; border-top:1px solid #d5ded5; }
+#opposite-style { padding:.3rem .5rem; color:#224b40; background:#f5f8ee; border:1px solid #a4b9a8; border-radius:6px; font:600 .78rem var(--sans); }
+#opposite-status { grid-column:1/-1; font-size:.72rem; color:#8c4031; }
+#opposite-status:empty { display:none; }
+
+/* Frost-silk lacquer, shared with the 3D tile backs. Leave skin overrides intact. */
+.game-shell:not([data-live-scoreboard]) .moon-view:not([data-custom-back]) .moon-dora .tile-back {
+  background: #132942 var(--frost-back, none) center / cover no-repeat;
+  border-color: #7293ae;
+  border-bottom-color: #08192b;
+}
+.game-shell:not([data-live-scoreboard]) .moon-view:not([data-custom-back]) .moon-dora .tile-back::after {
+  display:none;
+}
+.game-shell:not([data-live-scoreboard]) .moon-view:not([data-custom-dial]) .moon-dial {
+  border-color: #d7c399;
+  background: radial-gradient(ellipse at top, #4684a73a, transparent 72%),
+    conic-gradient(from 32deg,#13243a,#070f1b,#1e374f,#070f1b,#13243a);
+  box-shadow: inset 0 0 0 2px #071021, inset 0 0 0 3px #6fc2d690, inset 0 0 16px #4fd8ff34,
+    0 5px 12px #010615b8, 0 0 8px #5ce2ff33;
+}
