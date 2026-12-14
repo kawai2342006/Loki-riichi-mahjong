@@ -141,7 +141,7 @@ const MoonStudio = (() => {
           sideways: !!discard.ri,
           bonus: bonus(discard.id)
         })),
-        melds: player.melds.slice().reverse().map(meld => ({
+        melds: player.melds.map(meld => ({
           slots: Art.meldSlots(meld, seat).map(slot => ({
             ...slot,
             bonus: !slot.hidden && bonus(slot.id),

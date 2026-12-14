@@ -1,7 +1,7 @@
 import {
   AnimationMixer, Box3, BoxGeometry, CanvasTexture, Group, HemisphereLight, LoopOnce,
-  Mesh, MeshBasicMaterial, NeutralToneMapping, OrthographicCamera, PlaneGeometry, Scene,
-  Vector3, WebGLRenderer
+  Mesh, MeshBasicMaterial, NeutralToneMapping, OrthographicCamera, PerspectiveCamera,
+  PlaneGeometry, Scene, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
@@ -69,7 +69,8 @@ async function openLive2DPreview(host, seat, onManualMotion) {
   const puppet = await createLive2DPuppet(seat, {
     height: cfg.previewHeight,
     tint: 0xffffff,
-    bottomFade: 0
+    bottomFade: 0,
+    preview: true
   });
   if (!host.isConnected) {
     puppet.dispose();
@@ -90,9 +91,10 @@ async function openLive2DPreview(host, seat, onManualMotion) {
   renderer.domElement.setAttribute("aria-hidden", "true");
   host.appendChild(renderer.domElement);
 
-  const midline = puppet.height * 0.5;
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
-  camera.position.set(0, midline, 6.0);
+  // Subtle PerspectiveCamera gives genuine 3D foreshortening as her hand & tile reach FORWARD!
+  const midline = puppet.height * 0.5 + 0.14;
+  const camera = new PerspectiveCamera(28, 1, 0.1, 30);
+  camera.position.set(0, midline + 0.55, 8.2);
   camera.lookAt(0, midline, 0);
 
   const scene = new Scene();
@@ -115,9 +117,15 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     } else if (name === "Wave") {
       onManualMotion("Wave", true);
       puppet.triggerWave(() => onManualMotion("Wave", false));
+    } else if (name === "Meld") {
+      onManualMotion("Meld", true);
+      puppet.triggerMeld(() => onManualMotion("Meld", false));
+    } else if (name === "Celebrate") {
+      onManualMotion("Celebrate", true);
+      puppet.triggerCelebrate(2.8, () => onManualMotion("Celebrate", false));
     } else if (name === "Discard") {
       onManualMotion("Discard", true);
-      propThrow = { holdSec: 0.28, flySec: 0.30, releasePos: new Vector3() };
+      propThrow = { holdSec: 0.44, flySec: 0.24, releasePos: new Vector3() };
       propTile.node.visible = true;
       puppet.triggerDiscard(false, () => {
         propTile.node.visible = false;
@@ -136,11 +144,15 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     const height = host.clientHeight;
     if (!width || !height) return;
     const ratio = width / height;
-    const halfHeight = Math.max(puppet.height * 0.5 + 0.16, (puppet.width * 0.5 + 0.18) / ratio);
-    camera.left = -halfHeight * ratio;
-    camera.right = halfHeight * ratio;
-    camera.top = halfHeight;
-    camera.bottom = -halfHeight;
+    camera.aspect = ratio;
+    const vFov = (camera.fov * Math.PI) / 180;
+    const halfH = puppet.height * 0.5 + 0.64;
+    const halfW = puppet.width * 0.5 + 0.56;
+    const distH = halfH / Math.tan(vFov / 2);
+    const distW = halfW / (Math.tan(vFov / 2) * ratio);
+    const dist = Math.max(distH, distW);
+    camera.position.set(0, midline + dist * 0.09, dist);
+    camera.lookAt(0, midline, 0);
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     render();
@@ -159,21 +171,23 @@ async function openLive2DPreview(host, seat, onManualMotion) {
       const d = puppet.discardProgress();
       if (d >= 0 && d < propThrow.holdSec) {
         const tip = puppet.heldTileWorldPosition();
+        const hp = d / propThrow.holdSec;
+        const pushTilt = Math.max(0, (hp - 0.25) / 0.75);
         propTile.node.position.copy(tip);
-        propTile.node.rotation.set(0.18, 0.22, 0.24);
-        propTile.node.scale.setScalar(1.0);
+        propTile.node.rotation.set(0.32 + 0.65 * pushTilt, 0.08 * (1 - pushTilt), 0.06 * (1 - pushTilt));
+        propTile.node.scale.setScalar(1.0 + 0.14 * pushTilt);
         propThrow.releasePos.copy(tip);
         propTile.node.visible = true;
       } else if (d >= propThrow.holdSec && d < propThrow.holdSec + propThrow.flySec) {
         const t = Math.min(1, (d - propThrow.holdSec) / propThrow.flySec);
         const ease = 1 - (1 - t) ** 2.2;
         propTile.node.position.set(
-          propThrow.releasePos.x + ease * 0.55,
-          propThrow.releasePos.y - ease * 0.62 + Math.sin(Math.PI * t) * 0.36,
-          propThrow.releasePos.z + ease * 1.4
+          propThrow.releasePos.x + ease * 0.20,
+          propThrow.releasePos.y - ease * 0.72 + Math.sin(Math.PI * t) * 0.14,
+          propThrow.releasePos.z + ease * 2.1
         );
-        propTile.node.rotation.set(0.18 + ease * 1.1, 0.22 - ease * 0.22, 0.24 * (1 - ease));
-        propTile.node.scale.setScalar(1.0 + ease * 0.25);
+        propTile.node.rotation.set(0.97 + ease * 0.55, 0, 0);
+        propTile.node.scale.setScalar(1.14 + ease * 0.16);
         propTile.node.visible = true;
       } else {
         propTile.node.visible = false;

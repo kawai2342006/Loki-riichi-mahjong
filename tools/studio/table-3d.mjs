@@ -1,8 +1,8 @@
 import {
-  CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
+  AdditiveBlending, CanvasTexture, CircleGeometry, DirectionalLight, ExtrudeGeometry, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping,
   PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderChunk,
-  Shape, SRGBColorSpace, Vector2, Vector3, WebGLRenderer
+  Shape, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ParlorCast } from "./parlor-cast.mjs";
@@ -102,7 +102,9 @@ function meldPositions(melds, seat) {
         scale: MELD_SCALE,
         turned: slot.sideways,
         faceDown: slot.hidden,
-        bonus: slot.bonus
+        bonus: slot.bonus,
+        meldIndex: index,
+        isAdded: false
       };
       left += span + gap;
       if (slot.added == null) return [position];
@@ -110,7 +112,9 @@ function meldPositions(melds, seat) {
         ...position,
         tile: slot.added,
         bonus: slot.addedBonus,
-        elevation: TILE_THICKNESS * MELD_SCALE + 0.015
+        elevation: TILE_THICKNESS * MELD_SCALE + 0.015,
+        meldIndex: index,
+        isAdded: true
       }];
     });
   });
@@ -119,6 +123,44 @@ function meldPositions(melds, seat) {
 function tablePoint(point) {
   const height = point.standing ? TILE_LENGTH : TILE_THICKNESS;
   return { x: point.x, y: FELT_HEIGHT + height * point.scale / 2 + 0.012 + (point.elevation ?? 0), z: point.z };
+}
+
+function makeSparkTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 192;
+  const ctx = c.getContext("2d");
+  const cx = 96, cy = 96;
+  // Warm golden radial aura bloom
+  const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 90);
+  glow.addColorStop(0, "rgba(255, 252, 232, 1)");
+  glow.addColorStop(0.22, "rgba(255, 224, 130, 0.92)");
+  glow.addColorStop(0.52, "rgba(255, 174, 62, 0.42)");
+  glow.addColorStop(1, "rgba(255, 150, 40, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 192, 192);
+  // Crisp anime 8-point starburst rays (inspired by Mahjong Soul meld spark!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 10; i++) {
+    ctx.rotate((Math.PI * 2) / 10);
+    const len = i % 2 === 0 ? 86 : 58;
+    const wid = i % 2 === 0 ? 9 : 5;
+    const rg = ctx.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0, "rgba(255, 255, 240, 0.95)");
+    rg.addColorStop(0.45, "rgba(255, 214, 102, 0.7)");
+    rg.addColorStop(1, "rgba(255, 180, 60, 0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(0, -wid * 0.5);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, wid * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
 }
 
 // 3D board renderer.
@@ -171,10 +213,11 @@ function clothArt(scoreboard = false) {
   const size = 1024;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
-  const dye = ctx.createRadialGradient(590, 570, 125, 520, 515, 748);
-  dye.addColorStop(0, scoreboard ? "#2e634b" : "#284564");
-  dye.addColorStop(0.55, scoreboard ? "#214f3b" : "#1b3457");
-  dye.addColorStop(1, scoreboard ? "#183e2e" : "#12294a");
+  // 《絕區零》· 星見雅 (Miyabi Frost) sumi-ink velvet felt fallback while high-res miyabi-frost-felt-3d.webp loads
+  const dye = ctx.createRadialGradient(512, 512, 120, 512, 512, 740);
+  dye.addColorStop(0, scoreboard ? "#1c3344" : "#152836");
+  dye.addColorStop(0.58, scoreboard ? "#112230" : "#0e1b26");
+  dye.addColorStop(1, scoreboard ? "#09131c" : "#070f17");
   ctx.fillStyle = dye;
   ctx.fillRect(0, 0, size, size);
   const weave = ctx.getImageData(0, 0, size, size);
@@ -182,67 +225,124 @@ function clothArt(scoreboard = false) {
   for (let y2 = 0; y2 < size; y2++) {
     for (let x2 = 0; x2 < size; x2++) {
       noiseSeed = Math.imul(noiseSeed, 1664525) + 1013904223 | 0;
-      const strand = (x2 % 3 === 0 ? 1.7 : -0.8) + (y2 % 4 === 0 ? 1.6 : -0.6);
-      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.51;
+      const strand = (x2 % 3 === 0 ? 1.3 : -0.6) + (y2 % 4 === 0 ? 1.2 : -0.5);
+      const noise = strand + ((noiseSeed >>> 28) - 7) * 0.42;
       const index = (y2 * size + x2) * 4;
       for (let channel = 0; channel < 3; channel++) weave.data[index + channel] += noise;
     }
   }
   ctx.putImageData(weave, 0, 0);
-  ctx.strokeStyle = scoreboard ? "#a9c6a96a" : "#7f97b961";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#b8d8e896";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(20, 20, 984, 984, 25);
+  ctx.roundRect(22, 22, 980, 980, 26);
   ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "#bb965d5f";
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#c82d3a78";
   ctx.beginPath();
-  ctx.roundRect(27, 27, 970, 970, 22);
+  ctx.roundRect(32, 32, 960, 960, 22);
   ctx.stroke();
-  if (scoreboard) return canvas;
-  ctx.translate(512, 512);
-  for (let side = 0; side < 4; side++) {
-    ctx.save();
-    ctx.rotate(side * QUARTER_TURN);
-    ctx.strokeStyle = "#90a9c04a";
-    ctx.beginPath();
-    ctx.moveTo(300, 454);
-    ctx.lineTo(424, 454);
-    ctx.lineTo(454, 424);
-    ctx.lineTo(454, 362);
-    ctx.stroke();
-    for (const [x2, phase] of [[358, -0.82], [389, 0], [420, 0.82]]) {
-      ctx.beginPath();
-      ctx.arc(x2, 429, 8, 0, Math.PI * 2);
-      ctx.strokeStyle = "#bca27364";
-      ctx.stroke();
-      ctx.fillStyle = "#cfb38185";
-      ctx.beginPath();
-      ctx.ellipse(x2, 429, phase === 0 ? 3.1 : 6.4, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (phase !== 0) {
-        ctx.fillStyle = "#223e60";
-        ctx.beginPath();
-        ctx.arc(x2 + phase * 4.5, 428, 5.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
   return canvas;
+}
+function miyabiTileBackArt() {
+  const w = 240, h = 324;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  // Deep indigo-sapphire lacquer sheen base
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, "#244d73");
+  bg.addColorStop(0.5, "#193756");
+  bg.addColorStop(1, "#0f243b");
+  ctx.beginPath();
+  ctx.roundRect(4, 4, w - 8, h - 8, 16);
+  ctx.clip();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle Japanese diagonal diamond weave (菱文)
+  ctx.strokeStyle = "rgba(148, 224, 250, 0.09)";
+  ctx.lineWidth = 1.2;
+  for (let i = -h; i < w + h; i += 22) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + h, h);
+    ctx.moveTo(i + h, 0);
+    ctx.lineTo(i, h);
+    ctx.stroke();
+  }
+
+  // Outer moonlit platinum-silver frame & inner crimson lacquer accent
+  ctx.strokeStyle = "rgba(206, 236, 250, 0.68)";
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, w - 28, h - 28, 12);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(204, 46, 62, 0.56)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(22, 22, w - 44, h - 44, 8);
+  ctx.stroke();
+
+  // Four corner Japanese kumiko brackets in bright frost-silver
+  ctx.strokeStyle = "rgba(164, 234, 255, 0.80)";
+  ctx.lineWidth = 2.4;
+  for (const [cx, cy, sx, sy] of [[28, 28, 1, 1], [w - 28, 28, -1, 1], [28, h - 28, 1, -1], [w - 28, h - 28, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * 18);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * 18, cy);
+    ctx.stroke();
+  }
+
+  // Center Miyabi Frost 4-point snow-crystal & foxfire diamond crest
+  const mx = w / 2, my = h / 2;
+  const glow = ctx.createRadialGradient(mx, my, 4, mx, my, 58);
+  glow.addColorStop(0, "rgba(146, 240, 255, 0.34)");
+  glow.addColorStop(1, "rgba(146, 240, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(mx - 62, my - 62, 124, 124);
+
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.strokeStyle = "rgba(214, 244, 255, 0.78)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, -44); ctx.lineTo(30, 0); ctx.lineTo(0, 44); ctx.lineTo(-30, 0); ctx.closePath();
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(220, 62, 78, 0.75)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -32); ctx.lineTo(20, 0); ctx.lineTo(0, 32); ctx.lineTo(-20, 0); ctx.closePath();
+  ctx.stroke();
+  // Crisp inner frost star
+  ctx.fillStyle = "rgba(180, 244, 255, 0.92)";
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const ang = (k * Math.PI) / 4;
+    const r = k % 2 === 0 ? 18 : 6;
+    if (k === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  return c;
 }
 function fitCamera(camera, width, height, { distance, pitch }) {
   const aspect = width / height;
   camera.aspect = aspect * (aspect > 2.5 ? 0.92 : 1);
-  camera.fov = 32 + Math.max(0, 2.02 - aspect) * 9;
+  camera.fov = 33.8 + Math.max(0, 2.02 - aspect) * 9;
   const overhead = Math.max(0, (pitch - 32) / 41);
   const low = Math.max(0, (32 - pitch) / 22);
   const elevation = pitch * Math.PI / 180;
-  // At a steeper angle the table occupies more height, so fit the whole
-  // tile field before applying the user's independent distance setting.
-  const radius = (21.35 + 10.6 * overhead + .6 * low) * distance / 100;
-  const lookY = .53 + .82 * low;
-  const lookZ = .34 - 1.14 * overhead;
+  // Pull the table closer to eliminate wasted bottom felt and give the opposite
+  // character generous vertical room to render larger without clipping.
+  const radius = (20.1 + 9.4 * overhead + .5 * low) * distance / 100;
+  const lookY = 1.24 + .70 * low + .36 * overhead;
+  const lookZ = -.35 - .88 * overhead;
   camera.position.set(0, lookY + radius * Math.sin(elevation), lookZ + radius * Math.cos(elevation));
   camera.lookAt(0, lookY, lookZ);
   camera.updateProjectionMatrix();
@@ -305,6 +405,13 @@ export class MahjongBoard {
     this.frame = null;
     this.trip = null;
     this.flipping = [];
+    this.meldSlides = [];
+    this.meldSparks = [];
+    this.prevMeldTileIds = [new Set(), new Set(), new Set(), new Set()];
+    this.sparkGeometry = new PlaneGeometry(1, 1).rotateX(-QUARTER_TURN);
+    this.sparkTexture = makeSparkTexture();
+    this.sparkGroup = new Group();
+    this.scene.add(this.sparkGroup);
     this.raycaster = new Raycaster();
     this.renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
     this.faceAnisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
@@ -322,13 +429,25 @@ export class MahjongBoard {
     this.ivoryGeometry = roundedPrism(TILE_WIDTH, TILE_LENGTH, 0.177, 0.067, 0.014);
     this.artGeometry = new PlaneGeometry(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(-QUARTER_TURN);
     this.backArtGeometry = new PlaneGeometry(TILE_WIDTH - 0.048, TILE_LENGTH - 0.048).rotateX(QUARTER_TURN);
-    this.backArt = new MeshBasicMaterial({ transparent: true, alphaTest: 0.45, toneMapped: false });
+    this.defaultBackArt = makeTexture(miyabiTileBackArt());
+    this.defaultBackArt.anisotropy = this.faceAnisotropy || 4;
+    this.backArt = new MeshBasicMaterial({ map: this.defaultBackArt, transparent: true, alphaTest: 0.35, toneMapped: false });
     this.stickGeometry = roundedPrism(1.5, 0.118, 0.055, 0.048, 0.011);
+    this.stickTopGeometry = new PlaneGeometry(1.48, 0.125).rotateX(-QUARTER_TURN);
+    this.stickTopMaterial = new MeshBasicMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.1, toneMapped: false });
+    new TextureLoader().load("./assets/themes/miyabi-frost/stick-h.webp", tex => {
+      tex.colorSpace = SRGBColorSpace;
+      tex.anisotropy = this.faceAnisotropy || 4;
+      this.stickTopMaterial.map = tex;
+      this.stickTopMaterial.needsUpdate = true;
+      this.paint();
+    });
     this.stickMark = new CircleGeometry(0.033, 16).rotateX(-QUARTER_TURN);
-    this.ceramic = surface("#fbf4e5", 0.38);
-    this.amber = surface("#c48b44", 0.41);
-    this.edge = surface("#f7c682", 0.47, 0.12);
-    this.highlight = new MeshBasicMaterial({ color: "#79dfff", toneMapped: false });
+    this.ceramic = surface("#fcfaf3", 0.26, 0.03);
+    this.amber = surface("#1a3958", 0.24, 0.18);
+    this.edge = surface("#e8ca82", 0.26, 0.32);
+    this.stickLacquer = surface("#0d1622", 0.30, 0.24);
+    this.highlight = new MeshBasicMaterial({ color: "#76ebff", toneMapped: false });
     this.highlightGeometry = new PlaneGeometry(TILE_WIDTH + 0.026, TILE_LENGTH + 0.026).rotateX(-QUARTER_TURN);
     const sheen = document.createElement("canvas");
     sheen.width = 64;
@@ -351,7 +470,9 @@ export class MahjongBoard {
     };
     this.faceAtlas.addEventListener("load", this.onAtlasLoad);
     this.buildTable();
-    this.scene.add(makeParlorRoom());
+    this.room = makeParlorRoom(() => this.paint());
+    this.scene.add(this.room);
+    this.lastRoomTick = performance.now();
     this.cast = new ParlorCast(this.scene, this.labels, () => this.resize());
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
@@ -365,38 +486,60 @@ export class MahjongBoard {
     this.resize();
   }
   buildTable() {
-    const atmosphere = new HemisphereLight("#d6e8ff", "#322940", 2.16);
-    const lamp = new DirectionalLight("#ffe7c3", 2.55);
+    // 《絕區零》· 星見雅 (Miyabi Frost) crisp moonlit Japanese sanctuary lighting
+    const atmosphere = new HemisphereLight("#e6f4ff", "#121f2e", 2.18);
+    const lamp = new DirectionalLight("#fff7ec", 2.58);
     lamp.position.set(-7.2, 14.5, 5.5);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(2048, 2048);
     Object.assign(lamp.shadow.camera, { near: 2, far: 37, left: -12, right: 12, top: 12, bottom: -12 });
     lamp.shadow.bias = -23e-5;
     lamp.shadow.normalBias = 0.024;
-    const bounce = new DirectionalLight("#92b9ff", 0.88);
+    const bounce = new DirectionalLight("#6ee0ff", 0.86);
     bounce.position.set(7.4, 7.2, -9.3);
     this.scene.add(atmosphere, lamp, bounce);
-    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#181720", 0.53), 0, -0.72);
-    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#47303a", 0.37), 0, -0.33);
-    const lip = mesh(roundedPrism(14.96, 14.96, 0.053, 0.44, 0.026), surface("#9a7354", 0.43, 0.25), 0, -0.07);
-    const liner = mesh(roundedPrism(14.79, 14.79, 0.048, 0.4, 0.019), surface("#152136", 0.52), 0, -0.044);
+    // Sumi-ebony Japanese lacquer cabinet + brushed moonlit platinum bevel & vermilion trim
+    const apron = mesh(roundedPrism(15.38, 15.38, 0.42, 0.58, 0.081), surface("#080e16", 0.36, 0.20), 0, -0.72);
+    const frame = mesh(roundedPrism(15.48, 15.48, 0.245, 0.54, 0.064), surface("#101c2b", 0.30, 0.24), 0, -0.33);
+    const lip = mesh(roundedPrism(14.98, 14.98, 0.054, 0.44, 0.026), surface("#c7dce9", 0.24, 0.68), 0, -0.07);
+    const crimsonAccent = mesh(roundedPrism(14.87, 14.87, 0.050, 0.42, 0.020), surface("#a6202a", 0.34, 0.24), 0, -0.056);
+    const liner = mesh(roundedPrism(14.78, 14.78, 0.048, 0.40, 0.019), surface("#0a1622", 0.42, 0.14), 0, -0.044);
     this.originalCloth = makeTexture(clothArt());
-    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 1 });
+    this.clothMaterial = new MeshStandardMaterial({ map: this.originalCloth, roughness: 0.92 });
+    // Swap seamlessly to the unstretched square Miyabi Frost felt (fox mask crest, crimson maple, silver moon, kitsune spirit!)
+    new TextureLoader().load("./assets/studio/images/miyabi-frost-felt-3d.webp?v=20261211-miyabi", tex => {
+      tex.colorSpace = SRGBColorSpace;
+      tex.anisotropy = this.faceAnisotropy || 4;
+      const usingDefault = this.clothMaterial.map === this.originalCloth;
+      this.originalCloth.dispose();
+      this.originalCloth = tex;
+      if (usingDefault) {
+        this.clothMaterial.map = tex;
+        this.clothMaterial.needsUpdate = true;
+        this.paint();
+      }
+    });
     const cloth = mesh(
       new PlaneGeometry(CLOTH_WIDTH, CLOTH_WIDTH).rotateX(-QUARTER_TURN),
       this.clothMaterial,
       0,
       FELT_HEIGHT
     );
-    for (const part of [apron, frame, lip, liner]) part.castShadow = true;
+    for (const part of [apron, frame, lip, crimsonAccent, liner]) part.castShadow = true;
     cloth.receiveShadow = true;
     this.scene.add(cloth);
-    const consoleBase = mesh(roundedPrism(3.21, 2.93, 0.16, 0.55), surface("#282839", 0.48, 0.14), 0, 0.025);
-    const consoleTrim = mesh(roundedPrism(3.12, 2.85, 0.047, 0.53), surface("#a2815b", 0.38, 0.28), 0, 0.188);
-    const consoleTop = mesh(roundedPrism(3.03, 2.76, 0.031, 0.51), surface("#18293d", 0.55), 0, 0.236);
+    const consoleBase = mesh(roundedPrism(3.22, 2.94, 0.16, 0.55), surface("#09121e", 0.32, 0.24), 0, 0.025);
+    const consoleTrim = mesh(roundedPrism(3.13, 2.86, 0.048, 0.53), surface("#cde2f0", 0.22, 0.74), 0, 0.188);
+    const consoleGlow = mesh(
+      roundedPrism(3.07, 2.80, 0.022, 0.52),
+      new MeshStandardMaterial({ color: 0x6ce8ff, emissive: 0x35c9e8, emissiveIntensity: 0.9, roughness: 0.24, metalness: 0.35 }),
+      0,
+      0.224
+    );
+    const consoleTop = mesh(roundedPrism(3.02, 2.75, 0.030, 0.51), surface("#07101b", 0.28, 0.20), 0, 0.238);
     consoleBase.castShadow = true;
     this.originalShells = new Group();
-    this.originalShells.add(apron, frame, lip, liner, consoleBase, consoleTrim, consoleTop);
+    this.originalShells.add(apron, frame, lip, crimsonAccent, liner, consoleBase, consoleTrim, consoleGlow, consoleTop);
     this.scene.add(this.originalShells);
   }
   setModels(models) {
@@ -428,9 +571,10 @@ export class MahjongBoard {
       if (map !== this.originalCloth && map !== this.scoreboardCloth) map.dispose();
       this.clothMaterial.map = cloth ? makeTexture(cloth) : base;
     }
-    if ((this.backArt.map?.image ?? null) !== back) {
-      this.backArt.map?.dispose();
-      this.backArt.map = back ? makeTexture(back) : null;
+    const targetBack = back ?? this.defaultBackArt.image;
+    if ((this.backArt.map?.image ?? null) !== targetBack) {
+      if (this.backArt.map && this.backArt.map !== this.defaultBackArt) this.backArt.map.dispose();
+      this.backArt.map = back ? makeTexture(back) : this.defaultBackArt;
       this.backArt.needsUpdate = true;
     }
   }
@@ -484,9 +628,9 @@ export class MahjongBoard {
     this.center.style.setProperty("--dial-height", dialHeight + "px");
     this.center.toggleAttribute("data-low-view", dialHeight < 62);
     const anchors = {
-      1: { x: 10.96, y: 1.05, z: 1.45 },
-      2: { x: 2.97, y: 1.72, z: -8.45 },
-      3: { x: -10.96, y: 1.05, z: 1.45 }
+      1: { x: 11.45, y: 0.15, z: 2.35 },
+      2: { x: 4.85, y: 1.50, z: -8.45 },
+      3: { x: -11.45, y: 0.15, z: 2.35 }
     };
     for (const [seatText, point] of Object.entries(anchors)) {
       const seat = Number(seatText);
@@ -504,22 +648,43 @@ export class MahjongBoard {
     const key = MJ.key(tile);
     const cacheKey = key * 4 + Number(bonus) * 2 + Number(matched);
     if (!this.faces.has(cacheKey)) {
+      // 2x supersampled porcelain-ivory tile face for crisp carved calligraphy & glossy rim bevel
       const canvas = document.createElement("canvas");
-      canvas.width = ATLAS_CELL_WIDTH;
-      canvas.height = ATLAS_CELL_HEIGHT;
+      canvas.width = ATLAS_CELL_WIDTH * 2;
+      canvas.height = ATLAS_CELL_HEIGHT * 2;
       const ctx = canvas.getContext("2d");
-      const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      gradient.addColorStop(0, matched ? "#dff6ff" : bonus ? "#fffdf0" : "#fff9ec");
-      gradient.addColorStop(0.48, matched ? "#bfeaff" : bonus ? "#fffefb" : "#faf1e2");
-      gradient.addColorStop(1, matched ? "#9fd8f5" : bonus ? "#fff0ba" : "#f3e7d3");
+      const w = canvas.width, h = canvas.height;
+      const gradient = ctx.createLinearGradient(0, 0, w, h);
+      gradient.addColorStop(0, matched ? "#ebfcff" : bonus ? "#fffef6" : "#ffffff");
+      gradient.addColorStop(0.46, matched ? "#c4f1ff" : bonus ? "#fff9db" : "#fcfaf2");
+      gradient.addColorStop(1, matched ? "#93dffc" : bonus ? "#ffea9f" : "#efe9db");
       ctx.beginPath();
-      ctx.roundRect(0, 0, canvas.width, canvas.height, 6);
+      ctx.roundRect(0, 0, w, h, 14);
       ctx.clip();
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = matched ? "#91c9e7" : bonus ? "#d8ba64" : "#dfd3b9";
-      ctx.lineWidth = 3;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle sculpted porcelain specular top-left gleam & concave center warmth
+      const sheen = ctx.createRadialGradient(w * 0.28, h * 0.18, 6, w * 0.45, h * 0.42, w * 0.92);
+      sheen.addColorStop(0, matched ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.72)");
+      sheen.addColorStop(0.6, "rgba(255,255,255,0.0)");
+      sheen.addColorStop(1, matched ? "rgba(42,132,175,0.14)" : bonus ? "rgba(186,136,36,0.14)" : "rgba(130,120,104,0.12)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
+
+      // Outer bevel border + fine inner porcelain fillet
+      ctx.strokeStyle = matched ? "#62cef2" : bonus ? "#d8b454" : "#d5cebe";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(3, 3, w - 6, h - 6, 12);
       ctx.stroke();
+
+      ctx.strokeStyle = matched ? "rgba(255,255,255,0.85)" : bonus ? "rgba(255,244,196,0.9)" : "rgba(255,255,255,0.86)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(10, 10, w - 20, h - 20, 8);
+      ctx.stroke();
+
       const texture = makeTexture(canvas);
       texture.anisotropy = this.faceAnisotropy || 1;
       const material = new MeshBasicMaterial({
@@ -533,10 +698,18 @@ export class MahjongBoard {
       let artworkDrawn = false;
       const drawArtwork = () => {
         if (artworkDrawn) return;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        // Subtle recessed carving shadow under the tile ink
+        ctx.shadowColor = "rgba(20, 34, 48, 0.16)";
+        ctx.shadowBlur = 2.5;
+        ctx.shadowOffsetY = 1.6;
         ctx.drawImage(this.faceAtlas,
-          (atlasCell % ATLAS_COLUMNS) * canvas.width,
-          Math.floor(atlasCell / ATLAS_COLUMNS) * canvas.height,
-          canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+          (atlasCell % ATLAS_COLUMNS) * ATLAS_CELL_WIDTH,
+          Math.floor(atlasCell / ATLAS_COLUMNS) * ATLAS_CELL_HEIGHT,
+          ATLAS_CELL_WIDTH, ATLAS_CELL_HEIGHT, 6, 6, w - 12, h - 12);
+        ctx.restore();
         artworkDrawn = true;
         texture.needsUpdate = true;
       };
@@ -619,8 +792,12 @@ export class MahjongBoard {
       return stick;
     }
     const stick = new Group();
-    stick.add(mesh(this.stickGeometry, this.ceramic, 0, FELT_HEIGHT + 6e-3, 1.7));
-    stick.add(mesh(this.stickMark, this.stickRed, 0, FELT_HEIGHT + 0.075, 1.7));
+    stick.add(mesh(this.stickGeometry, this.stickTopMaterial.map ? this.stickLacquer : this.ceramic, 0, FELT_HEIGHT + 6e-3, 1.7));
+    if (this.stickTopMaterial.map) {
+      stick.add(mesh(this.stickTopGeometry, this.stickTopMaterial, 0, FELT_HEIGHT + 0.074, 1.7));
+    } else {
+      stick.add(mesh(this.stickMark, this.stickRed, 0, FELT_HEIGHT + 0.075, 1.7));
+    }
     return stick;
   }
   screenStart(origin) {
@@ -647,7 +824,7 @@ export class MahjongBoard {
       const scale = tile.scale.x;
       this.trip = {
         tile, order, start: start2, releaseStart: start2.clone(), end, scale, seat,
-        age: performance.now(), live2d: true, holdSec: 0.28, flySec: 0.26
+        age: performance.now(), live2d: true, holdSec: 0.44, flySec: 0.22
       };
       tile.position.copy(start2);
       tile.userData.body.rotation.x = STANDING_TILT * 0.88;
@@ -666,19 +843,44 @@ export class MahjongBoard {
     tile.userData.body.rotation.x = STANDING_TILT;
     if (seat === 0) tile.scale.setScalar(scale * 1.31);
   }
+  spawnMeldSpark(seat, localX, localZ) {
+    const world = toTable(seat, { x: localX, y: FELT_HEIGHT + 0.34, z: localZ });
+    const mat = new MeshBasicMaterial({
+      map: this.sparkTexture,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+      opacity: 0.95
+    });
+    const mesh = new Mesh(this.sparkGeometry, mat);
+    mesh.position.set(world.x, world.y, world.z);
+    mesh.rotation.y = Math.random() * Math.PI;
+    mesh.renderOrder = 4;
+    this.sparkGroup.add(mesh);
+    this.meldSparks.push({ mesh, material: mat, started: performance.now(), duration: 500 });
+  }
   update(game2, { discardOrder, origin, showHands, reveal, focused, characterCue, resetCast }) {
-    if (resetCast) this.cast.reset();
+    if (resetCast) {
+      this.cast.reset();
+      this.meldSlides = [];
+      this.prevMeldTileIds = game2.players.map((p, s) => new Set(meldPositions(p.melds, s).tiles.map(t => t.tile)));
+    }
     this.cast.cue(characterCue);
-    // Preserve an active Live2D tile-holding discard across intermediate UI refreshes
+    // Preserve active Live2D discard & meld tile slides across intermediate UI refreshes
     const prevTrip = !resetCast && this.trip?.live2d ? this.trip : null;
+    const prevSlides = !resetCast && this.meldSlides.length ? this.meldSlides : [];
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.pieces.clear();
     this.trip = null;
+    this.meldSlides = [];
     this.flipping = [];
     this.impactPoint = null;
     this.riverTiles = [];
     this.highlightedType = undefined;
     this.hasDora = false;
     this.renderer.shadowMap.needsUpdate = true;
+    const now = performance.now();
     game2.players.forEach((player, seat) => {
       const side = new Group();
       side.rotation.y = seat * QUARTER_TURN;
@@ -727,7 +929,61 @@ export class MahjongBoard {
         }
         if (hit && hit.id === location.tile && hit.order === location.order) this.placeHit(seat, location);
       }
-      for (const location of melds.tiles) side.add(this.piece(location));
+
+      // Keep existing melds fixed in their original spots; slide ONLY newly added meld tiles
+      // smoothly from the player's hand area rightward to stop at the leftmost edge of the meld stack!
+      const prevIds = this.prevMeldTileIds[seat];
+      const newMeldTileMeshes = [];
+      let sparkSumX = 0, sparkSumZ = 0, sparkCount = 0;
+
+      for (const location of melds.tiles) {
+        const tile = this.piece(location);
+        side.add(tile);
+        const existingSlide = prevSlides.find(s => s.seat === seat && s.tileId === location.tile);
+        if (existingSlide) {
+          this.meldSlides.push({ ...existingSlide, tile, end: tile.position.clone() });
+        } else if (!resetCast && !reducedMotion && !prevIds.has(location.tile)) {
+          newMeldTileMeshes.push({ tile, location });
+          sparkSumX += location.x;
+          sparkSumZ += location.z;
+          sparkCount++;
+        }
+      }
+      if (newMeldTileMeshes.length) {
+        const centerX = sparkSumX / sparkCount;
+        const centerZ = sparkSumZ / sparkCount;
+        const handCenterX = rack.length ? (rack[0].x + rack.at(-1).x) / 2 : -1.8;
+        const isSingleKakan = newMeldTileMeshes.length === 1 && newMeldTileMeshes[0].location.isAdded;
+        const slideDist = isSingleKakan
+          ? 2.4
+          : seat === 0
+            ? 3.4
+            : Math.min(4.5, Math.max(2.6, centerX - Math.min(handCenterX, centerX - 2.6)));
+        const startTime = now + 60;
+        newMeldTileMeshes.forEach(({ tile, location }, idx) => {
+          const end = tile.position.clone();
+          const start = new Vector3(
+            end.x - slideDist,
+            end.y + (isSingleKakan ? 0.24 : 0.11),
+            Math.min(HAND_Z - 0.10, end.z + (seat === 0 ? 0.52 : 0.30))
+          );
+          tile.position.copy(start);
+          this.meldSlides.push({
+            seat,
+            tileId: location.tile,
+            tile,
+            start,
+            end,
+            started: startTime,
+            duration: 460,
+            sparked: idx !== 0, // Trigger one golden spark burst per newly melded group
+            sparkX: centerX,
+            sparkZ: centerZ
+          });
+        });
+      }
+      this.prevMeldTileIds[seat] = new Set(melds.tiles.map(t => t.tile));
+
       if (player.riichi) side.add(this.riichiStick());
     });
     this.placeEffects();
@@ -744,6 +1000,13 @@ export class MahjongBoard {
     this.frame = requestAnimationFrame((now) => {
       this.frame = null;
       const cast = this.cast.tick(now);
+      const roomDt = Math.max(0, (now - (this.lastRoomTick ?? now)) / 1000);
+      this.lastRoomTick = now;
+      const roomMoving = Boolean(this.room?.userData?.update?.(
+        roomDt,
+        matchMedia("(prefers-reduced-motion: reduce)").matches,
+        cast.celebrating
+      ));
       if (this.trip) {
         this.renderer.shadowMap.needsUpdate = true;
         const { tile, start: start2, end, scale, seat, age, live2d, holdSec, flySec } = this.trip;
@@ -759,17 +1022,19 @@ export class MahjongBoard {
               this.trip.releaseStart.copy(localTip);
             }
             const hp = d / holdSec;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.88;
-            tile.userData.body.rotation.z = 0.24 * (1 - 0.35 * hp);
-            tile.scale.setScalar(scale * (1.20 + 0.08 * hp));
+            // Smoothly tilt tile forward as her extended arm reaches toward the table surface!
+            const reachTilt = Math.max(0, (hp - 0.32) / 0.68);
+            tile.userData.body.rotation.x = STANDING_TILT * (0.90 - 0.42 * reachTilt);
+            tile.userData.body.rotation.z = 0.22 * (1 - 0.65 * reachTilt);
+            tile.scale.setScalar(scale * (1.22 + 0.06 * hp));
           } else if (d >= holdSec && d < holdSec + flySec) {
-            // Stage 2: Crisp wrist flick releases tile in a parabolic arc into the river!
+            // Stage 2: Crisp wrist snap drops tile cleanly from her extended hand onto the river!
             const t2 = Math.min(1, (d - holdSec) / flySec);
             const ease = 1 - (1 - t2) ** 2.3;
             tile.position.lerpVectors(this.trip.releaseStart, end, ease);
-            tile.position.y += Math.sin(Math.PI * t2) * 0.56;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.88 * (1 - ease);
-            tile.userData.body.rotation.z = 0.16 * (1 - ease);
+            tile.position.y += Math.sin(Math.PI * t2) * 0.32;
+            tile.userData.body.rotation.x = STANDING_TILT * 0.48 * (1 - ease);
+            tile.userData.body.rotation.z = 0.08 * (1 - ease);
             tile.scale.setScalar(scale * (1.28 - 0.28 * ease));
           } else {
             tile.position.copy(end);
@@ -801,9 +1066,42 @@ export class MahjongBoard {
           return t < 1;
         });
       }
+      if (this.meldSlides.length) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.meldSlides = this.meldSlides.filter(slide => {
+          const t = Math.min(1, Math.max(0, (now - slide.started) / slide.duration));
+          const ease = 1 - (1 - t) ** 2.6;
+          slide.tile.position.lerpVectors(slide.start, slide.end, ease);
+          slide.tile.position.y = slide.end.y + (1 - ease) * 0.12 + Math.sin(Math.PI * t) * 0.08;
+          if (!slide.sparked && t >= 0.72) {
+            slide.sparked = true;
+            this.spawnMeldSpark(slide.seat, slide.sparkX, slide.sparkZ);
+          }
+          if (t >= 1) {
+            slide.tile.position.copy(slide.end);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (this.meldSparks.length) {
+        this.meldSparks = this.meldSparks.filter(spark => {
+          const t = Math.min(1, Math.max(0, (now - spark.started) / spark.duration));
+          const scale = 0.55 + Math.sin(Math.min(1, t * 1.45) * Math.PI * 0.5) * 2.45;
+          spark.mesh.scale.setScalar(scale);
+          spark.mesh.rotation.y += 0.03;
+          spark.material.opacity = t < 0.22 ? t / 0.22 : Math.max(0, 1 - (t - 0.22) / 0.78);
+          if (t >= 1) {
+            spark.mesh.removeFromParent();
+            spark.material.dispose();
+            return false;
+          }
+          return true;
+        });
+      }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
       this.renderer.render(this.scene, this.camera);
-      if (this.trip || this.flipping.length || cast.animating) this.paint();
+      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || cast.animating || roomMoving) this.paint();
       else {
         const delay = Math.min(this.hasDora ? nextSheen : Infinity, cast.wake);
         if (Number.isFinite(delay)) this.sheenTimer = setTimeout(() => this.paint(), delay);
@@ -819,10 +1117,12 @@ export class MahjongBoard {
     this.setModels(null);
     const geometries = new Set([
       this.backGeometry, this.ivoryGeometry, this.artGeometry, this.backArtGeometry, this.highlightGeometry,
-      this.stickGeometry, this.stickMark
+      this.stickGeometry, this.stickTopGeometry, this.stickMark, this.sparkGeometry
     ]);
+    this.sparkTexture?.dispose();
+    this.defaultBackArt?.dispose();
     const materials = new Set([
-      this.ceramic, this.amber, this.highlight, this.edge, this.stickRed, this.sheenMaterial, this.backArt,
+      this.ceramic, this.amber, this.highlight, this.edge, this.stickLacquer, this.stickTopMaterial, this.stickRed, this.sheenMaterial, this.backArt,
       ...Array.from(this.faces.values(), face => face.material)
     ]);
     this.scene.traverse(object => {

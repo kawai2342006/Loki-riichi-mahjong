@@ -101,8 +101,12 @@ function release(actor) {
 function makeLive2DActor(puppet, seat) {
   const [x, , z] = parlorSeatPositions[seat];
   const cfg = puppet.config;
-  puppet.model.position.set(x, cfg.shoulderWorldY - puppet.shoulderLocalY, z + (cfg.seatZOffset ?? 0));
-  puppet.model.rotation.y = parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0);
+  puppet.model.position.set(
+    x + (cfg.seatXOffset ?? 0),
+    cfg.shoulderWorldY - puppet.shoulderLocalY,
+    z + (cfg.seatZOffset ?? 0)
+  );
+  puppet.model.rotation.y = cfg.tableYaw ?? (parlorSeatAngles[seat] + Math.PI + (seat === 1 ? .36 : seat === 3 ? -.36 : 0));
   // Subtle backward tilt so she stays naturally readable even at steeper camera pitch
   puppet.model.rotation.x = -0.06;
   const now = performance.now();
@@ -203,6 +207,7 @@ export class ParlorCast {
 
   tick(now) {
     let animating = false, wake = Infinity;
+    const celebrating = new Set();
     for (const [seat, actor] of this.actors) {
       const elapsed = Math.max(0, now - actor.last) / 1000;
       actor.last = now;
@@ -213,6 +218,7 @@ export class ParlorCast {
           actor.nextBlink = now + 2900 + Math.random() * 2300;
         }
         actor.puppet.update(elapsed, reduced);
+        if (actor.puppet.isCelebrating()) celebrating.add(seat);
         if (!reduced) animating = true;
         continue;
       }
@@ -237,7 +243,7 @@ export class ParlorCast {
         wake = Math.min(wake, Math.max(18, actor.nextBlink - now));
       }
     }
-    return { animating, wake };
+    return { animating, wake, celebrating };
   }
 
   reset() {
