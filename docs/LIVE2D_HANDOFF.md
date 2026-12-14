@@ -1,10 +1,49 @@
-# 雀研室 (Riichi Studio) 2.5D Live2D & 3D 牌桌升級 — 進度交接檔 (Handoff)
+# 雀研室 · 知更鳥 3D 與兩側 2.5D 角色交接
 
-> 最後更新：2026-12-12（凌晨）  
-> 開發分支：`feat/live2d-characters`（**嚴禁直接改動 `main` 或本機未追蹤的 `start.bat`**）  
-> 溝通用語：**廣東話／繁體中文（簡潔、友善）**
+2026-12-14 更新於 `feat/live2d-characters`。基準係上傳 ZIP 所標示嘅 `6be4fa9`。保留 `start.bat` 原樣。以下先講現行版本，文末保留舊版調試記錄。
+
+## 在牌桌驗收
+
+1. 由專案根目錄執行 `python -m http.server 8766 --bind 127.0.0.1`，開 [測試模式](http://127.0.0.1:8766/riichi-studio.html?test=1)。
+2. 在「鏡頭」依次選「立體 3D」「原畫 2.5D」「立體 3D」。觀察三家名牌同牌河，左右兩家唔應該重載。再切低視角同俯視，留意月環有冇裁切。
+3. 選「對家 · 知更鳥」試吃、碰、大明槓、暗槓、加槓、立直、榮和、自摸，再由「3D 角色」拖曳到側面檢查出牌。打開 [普通對局](http://127.0.0.1:8766/riichi-studio.html) 檢查實際自動摸打。想睇自動演出請先關閉系統「減少動態效果」。
+4. 檢查載入失敗時，可在瀏覽器開發者工具暫時攔截 `*robin.glb*` 請求。重新整理後牌桌應切回知更鳥原畫，鏡頭面板顯示提示。取消攔截後重新選 3D。
+
+以上流程已在桌面 Chromium 檢查過對家事件、3D 與原畫切換、普通對局出牌同模型載入失敗。獨立預覽另有離線測試。實機流暢度受顯示卡、解析度同瀏覽器影響。
+
+## 現行檔案分工
+
+| 功能 | 路徑與修改要點 |
+| --- | --- |
+| 對家載入 | `tools/studio/parlor-cast.mjs` 只在 Seat 2 預設載入 `robin.glb`。異步載入以序號防止舊請求覆蓋新選擇。保留 `assets/studio/live2d/tsukiyo/` 作原畫切換同失敗回退。 |
+| 左右兩家 | 琥珀同西斯妮沿用 `live2d-puppet.mjs` 同 `assets/studio/live2d/{kohaku,cissnei}/`。保留兩側原圖、鏡向與手部遮罩。 |
+| 模型 | `tools/studio/robin/` 入面 `sculpt.mjs` 處理網格，`portrait.mjs` 處理臉、眼、頭髮同月環，`couture.mjs` 處理服裝與四肢，`choreography.mjs` 處理動作，`build.mjs` 組裝並輸出 `assets/studio/models/parlor/robin.glb`。重建腰封需要保留原本知更鳥參考圖。 |
+| 動作 | `robin-player.mjs` 套用輪廓著色、動畫混合與右手 `GripR` 取位。`table-3d.mjs` 依照同一時間軸更新打牌位置。吃、碰、三種槓共用 `Meld`，榮和與自摸使用 `Win`，開牌接 `Celebrate`。 |
+| 近鏡 | `character-preview.mjs` 依座位分流。`robin-preview.mjs` 用同一個 GLB，支援拖曳、滾輪、方向鍵、加減鍵及 Home。轉身與實戰切換互不影響。 |
+| 場地 | `frost-details.mjs`、`parlor-room.mjs`、`table-3d.mjs` 同 `studio.css` 處理蒼霜牌桌、風盤、牌身、立直棒、座椅、吊燈同地面燈光。`table-view.js` 在視窗短暫縮小時保留牌桌。 |
+| 離線展示 | `tools/studio/robin/showcase.html`、`showcase.mjs`、`showcase-build.mjs` 將實際渲染程式同必要素材封入單一 HTML。只用固定示範牌局，不會載入正式存檔或 AI。 |
+
+GLB 採用分件關節、預先計算嘅手部姿勢同裙襬變形，無 VRM 人形綁定或即時布料物理。使用 `KHR_materials_unlit`，額外描邊由雀研室渲染器套用。外部檢視器嘅輪廓可能略有差異。內含 11 段動畫，分別係 `Idle`、`Seat`、`Blink`、`Wave`、`Draw`、`Discard`、`Reach`、`Meld`、`Win`、`Celebrate`、`Jump`。今次匯出通過 glTF Validator，錯誤與警告均為 0。
+
+## 重新建置
+
+只玩遊戲毋須裝 Node。開發使用 Node.js 24，以下指令喺 Windows PowerShell 由專案根目錄逐行執行。
+
+```powershell
+Set-Location tools/studio
+npm.cmd install --no-package-lock
+npm.cmd run model:robin
+npm.cmd run build
+npm.cmd run demo:robin -- ../../../Riichi-Robin-Preview.html
+```
+
+修改角色幾何、貼圖或動作先重建 GLB。修改牌桌或角色播放器要重建 `assets/studio/js/table-3d.js`。最後一行只用於另行製作可離線開啟嘅預覽。保留模型節點同動畫名稱，更新模型時記得調整 `robin-player.mjs` 嘅 `robinUrl` 版本。更新網站時亦要更換 `riichi-studio.html` 相關 JS / CSS 快取版本。今版用 `20261214-songbird`。
 
 ---
+
+## 2026-12-12 原有 2.5D 版本記錄
+
+以下記錄對家原畫同兩側角色嘅參數，當中提及嘅舊版預設以本頁上方說明為準。
 
 ## 1. 目前已完成進度（`feat/live2d-characters`）
 

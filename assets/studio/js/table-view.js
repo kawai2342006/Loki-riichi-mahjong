@@ -105,7 +105,9 @@ const MoonStudio = (() => {
   }
 
   function wantsBoard() {
-    return !unavailable && table.offsetWidth >= 560;
+    const width = table.offsetWidth;
+    // A hidden or temporarily minimised PC window is not a switch to the flat table.
+    return !unavailable && (width >= 560 || (width === 0 && board !== null));
   }
 
   function setView(useBoard) {
