@@ -7,6 +7,14 @@
 
 對局同牌譜保存在目前瀏覽器。用同一個 Pages 網址更新檔案，可以繼續讀取原有存檔。
 
+## 知更鳥 3D 對照版 · 2026.12.14
+
+呢版以你提供嘅專案為底，開發分支係 `feat/live2d-characters`。上面兩條連結指向原有公開網站。未部署之前，請用本機版睇新角色。
+
+- **同局比較**　開雀研室，撳「鏡頭」→「對家 · 知更鳥」，切換「立體 3D」同「原畫 2.5D」。左右兩家保持原畫，切換唔會重新派牌。
+- **近睇模型**　開「測試模式」→「對家 · 知更鳥」→「3D 角色」。拖曳旋轉、滾輪縮放，可以直接揀全身、半身、特寫同正、側、背面。
+- **只睇演出**　另附嘅 `Riichi-Robin-Preview.html` 可下載到 PC 雙擊離線開啟。用「牌桌對照」睇固定牌局動作，用「角色鑑賞」轉動模型。右上角可下載 GLB。正式對局、牌譜同 Mortal 要喺雀研室開啟。
+
 ## 專案結構
 
 ```text
@@ -32,7 +40,8 @@ assets/
     custom/                  自訂頭像、橫幅、桌布、牌背同風盤
     models/live-scoreboard/  直播記分板經典款嘅 GLB 模型同 Sculta 原稿
     models/sakura/           櫻嘅 3D 角色模型同眨眼、揮手動畫
-    models/parlor/           實戰三位電腦對手嘅 3D 模型
+    models/parlor/           對家知更鳥嘅 robin.glb 同舊版模型
+    live2d/                  琥珀、知更鳥、西斯妮嘅 2.5D 原畫與動作
     fonts/                   本機字體及新增書法字體的授權
     audio/                   日語語音和結算音效
     mortal/                  Mortal 模型分件、Worker、ONNX Runtime、Wasm
@@ -40,6 +49,8 @@ Mortal-notices/              Mortal 與 ONNX Runtime 授權、來源及建置說
 README.md
 STUDIO-PROMPTS.md            兩組可複製的素材生成提示詞
 tools/studio/                3D 渲染及角色模型嘅建置原始碼
+tools/studio/robin/          知更鳥造型、衣飾、動作與離線預覽建置
+docs/LIVE2D_HANDOFF.md       渲染分工、建置與測試記錄
 ```
 
 要改對局按鈕配色或位置，先睇 `assets/studio/css/actions.css`。要改按鈕出現條件或顯示字樣，睇 `assets/studio/js/game.js` 中的 `battleMoves`。
@@ -50,31 +61,21 @@ tools/studio/                3D 渲染及角色模型嘅建置原始碼
 
 ## 用 GitHub 網頁更新
 
-已拆分資源嘅版本可以直接在儲存庫根目錄用 **Add file → Upload files**，將今次更新包解壓，再按原路徑拖入包內嘅檔案同資料夾。等 Pages 部署成功，再開雀研室。
-
-如果由舊單檔 HTML 版升級到資源拆分版，用以下步驟上傳完整更新包。
-
-1. 解壓更新包。在本機先將 `assets/studio/audio/` 暫時移到解壓後資料夾以外。
-2. 在 GitHub 儲存庫的根目錄按 **Add file → Upload files**，拖入解壓後的 `assets/` 和 `Mortal-notices/` 資料夾，提交新增資源與更新說明檔。原有 `assets/themes/` 繼續使用。
-3. 在 GitHub 開啟新建的 `assets/studio/`，再用 **Upload files** 拖入第 1 步移出的整個 `audio/` 資料夾。提交後確認有 `assets/studio/audio/`。
-4. 返回根目錄，最後上傳 `riichi-studio.html` 同 `README.md`，提交更新。可以用簡短的提交訊息，例如 `雀研室 2026.12.04 · 書法按鈕與資源拆分`。
-5. 到 **Actions** 等候 Pages 部署成功，再開 [雀研室](https://kawai2342006.github.io/Loki-riichi-mahjong/riichi-studio.html) 試玩。若仍見到舊畫面，可強制重新整理一次。
-
-分開上傳是因為 GitHub 網頁每次可上傳 100 個檔案，每個檔案最多 25 MiB。更新包內的模型已經分件。[GitHub 上傳說明](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
-
-現有 Pages 網址可照用。若日後需要重新設定，到 **Settings → Pages**，選 **Deploy from a branch**，指定 `main` 同 `/(root)`。[GitHub Pages 設定說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+1. 確認目標分支係 `feat/live2d-characters`，並且已經有今次提供嘅三位 2.5D 角色版本。如果分支有更新嘅改動，請先比較差異。
+2. 解壓 `Riichi-Robin-Update.zip`。喺儲存庫根目錄選 **Add file → Upload files**，拖入解壓後嘅 `assets/`、`tools/`、`docs/`、`riichi-studio.html` 同 `README.md`。保留路徑，唔好額外包多一層目錄。原有資料夾入面未涉及嘅檔案要保留。
+3. 提交前核對有 `assets/studio/models/parlor/robin.glb` 同 `assets/studio/js/table-3d.js`。更新包已經編譯好，唔使上傳獨立預覽、完整 ZIP 或 `node_modules/`。開發分支驗收同正式發布分開處理。
 
 ## 本機試玩
 
-雀研室以 PC 瀏覽器嘅滑鼠操作為主。月見茶屋同立體對手需要瀏覽器支援 WebGL 2。
+完整包 `Riichi-Robin-Full.zip` 可直接解壓去新資料夾。已有同版本專案就將更新包內容合併到有 `riichi-studio.html` 嗰層，遇到同名檔案先覆蓋。Windows 已安裝 Python 並有 `python` 指令嘅話，可以用原有 `start.bat` 開測試模式。
 
-將更新包解壓合併入完整專案。打開終端機並切換到專案根目錄，執行以下指令。
+PC 瀏覽器需要支援 WebGL 2。亦可以喺專案根目錄執行以下指令。
 
 ```sh
-python3 -m http.server 8000
+python -m http.server 8766 --bind 127.0.0.1
 ```
 
-Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](http://localhost:8000/riichi-studio.html)。本機 HTTP 網址可載入 Mortal Worker 同模型。試玩完可按 `Ctrl+C` 停止伺服器。
+開 [普通對局](http://127.0.0.1:8766/riichi-studio.html) 或 [測試模式](http://127.0.0.1:8766/riichi-studio.html?test=1)。本機 HTTP 網址可載入 Mortal Worker 同模型。試玩完按 `Ctrl+C` 停止。瀏覽器存檔按來源分開，換網址或連接埠後會見到另一組本機記錄。
 
 ## 牌桌鏡頭
 
@@ -90,30 +91,25 @@ Windows 可以用 `py -m http.server 8000`。用瀏覽器開 [本機雀研室](h
 
 ### 3D 角色
 
-喺測試模式揀座位，再撳「3D 角色」睇相應角色嘅和服造型。角色會隔幾秒眨眼，亦可以撳「眨眼」或「揮手」即時試播。開啟系統嘅減少動態效果設定後，眨眼改為手動播放。
+對家預覽同牌桌共用 `assets/studio/models/parlor/robin.glb`。試「打牌」時可以由側面睇手指同牌嘅相對位置，試「慶祝」時建議先揀全身。系統啟用「減少動態效果」時，部分自動演出會停用。
 
-模型同兩段動畫一併存喺 `assets/studio/models/sakura/sakura.glb`。要換上其他模型，可以沿用呢個路徑同 `Blink`、`Wave` 動畫名稱。預覽按模型高度取景，模型用 Y 軸向上，正面朝 +Z。腰帶吊飾用返直播記分板嘅 Sculta 牌身。
+自家櫻保留 `assets/studio/models/sakura/sakura.glb`，內含 `Blink` 同 `Wave`。重建櫻用 `tools/studio/make-sakura.mjs` 同 `npm run model:sakura`。
 
-要改櫻嘅模型或動畫，修改 `tools/studio/make-sakura.mjs`。喺 `tools/studio/` 安裝依賴後執行 `npm run model:sakura`，就會重建 GLB。預覽器原始碼係 `character-preview.mjs`，修改後用 `npm run build` 重建網站用嘅 JavaScript。
+### 蒼霜和風牌桌
 
-面形、寶石虹膜同細線由 `tools/studio/anime-face.mjs` 建模。`anime-cel.mjs` 負責遊戲同預覽共用嘅柔邊賽璐珞上色及輪廓線。模型入面已經有眼睛顏色同面部線條，牌桌嘅賽璐珞光影由渲染器即時套用。
-
-### 月見茶屋
-
-開啟普通對局即可見到三位電腦對手坐喺牌桌旁。自家沿用第一身出牌視角。名牌顯示座位同打法，各家分數喺中央風盤。角色會眨眼，摸牌、打牌、鳴牌、立直及和牌時會郁手。喺測試模式揀電腦座位再撳對應操作，可以直接睇鳴牌同和牌動作。
-
-| 位置 | 角色 | 模型 |
+| 位置 | 角色 | 實戰資源 |
 | --- | --- | --- |
-| 下家 | 琥珀 | `assets/studio/models/parlor/kohaku.glb` |
-| 對家 | 月夜 | `assets/studio/models/parlor/tsukiyo.glb` |
-| 上家 | 青葉 | `assets/studio/models/parlor/aoba.glb` |
+| 下家 · 右 | 琥珀 | `assets/studio/live2d/kohaku/` |
+| 對家 · 中 | 知更鳥 | 預設 `assets/studio/models/parlor/robin.glb`，原畫 `assets/studio/live2d/tsukiyo/` |
+| 上家 · 左 | 西斯妮 | `assets/studio/live2d/cissnei/` |
 
-角色配色同髮型喺 `tools/studio/parlor-designs.mjs`。喺 `tools/studio/` 執行 `npm run model:parlor` 可重新匯出三個 GLB。替換模型時，保持 Y 軸向上、正面朝 +Z，沿用 `Head`、`RestShoulder`、`RestElbow`、`RestWrist`、`WaveShoulder`、`WaveElbow`、`WaveWrist` 節點同 `Blink` 動畫。`parlor-cast.mjs` 負責座位同牌局姿勢，`parlor-room.mjs` 負責茶屋場景。改完渲染程式後執行 `npm run build`。
+若 3D 對家檔案載入失敗，牌桌會自動切回原畫。可以喺「鏡頭」查看提示。原有頭像同榮和、自摸切入繼續使用 `assets/studio/characters/` 嘅插畫。立體牌桌加入冰花牌背、瓷白牌面、金屬包角、風盤飾件、立直棒、座椅同流蘇吊燈。模型與動作嘅重建方法見 [技術交接](docs/LIVE2D_HANDOFF.md)。
 
 ## 版本記錄
 
 | 版本 | 更新 |
 | --- | --- |
+| 2026.12.14 · 知更鳥 3D 對照版 | 對家立體模型及 11 段動畫、同場切換 2.5D、可旋轉鑑賞、蒼霜和風牌桌及道具細節。 |
 | 2026.12.09 · 插畫角色與鏡頭 | 四位 3D 角色換上重塑面形、細線、寶石虹膜同柔邊賽璐珞上色。頂列新增即時遠近及俯仰調整，設定會記住。 |
 | 2026.12.09 · 月見茶屋 | PC 實戰加入三位坐枱嘅和風 3D 電腦對手，手部姿勢跟隨牌局動作。牌桌改用較低視角，中央風盤按透視取景。 |
 | 2026.12.09 · 櫻 3D 角色 | 測試模式加入可眨眼、抬手同揮手嘅和服角色，兩段動畫隨 GLB 一併匯出。 |

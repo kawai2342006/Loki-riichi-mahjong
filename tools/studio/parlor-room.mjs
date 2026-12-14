@@ -1,8 +1,10 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture,
   Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, Points,
   PointsMaterial, Quaternion, RepeatWrapping, RingGeometry, SRGBColorSpace, TextureLoader, Vector3
 } from "three";
+import { lanterns } from "./frost-details.mjs";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const parlorSeatAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
@@ -112,15 +114,8 @@ export function makeParlorRoom(onLoad) {
   const platinum = standard(0xc4d8e6, 0.28, 0.68);     // 月白銀飾
   const darkIron = standard(0x223244, 0.44, 0.46);     // 鍛鐵金具
   const shojiPaper = new MeshBasicMaterial({ map: moonlitShojiPaper(), toneMapped: false });
-  const frostLanternCore = new MeshStandardMaterial({
-    color: 0x9ef4ff,
-    emissive: 0x3edbf7,
-    emissiveIntensity: 1.15,
-    roughness: 0.35
-  });
-
   const box = new BoxGeometry(1, 1, 1);
-  const cylinder = new CylinderGeometry(1, 1, 1, 20);
+  const cushion = new RoundedBoxGeometry(1, 1, 1, 2, .105);
   const batches = new Map();
   const location = new Vector3(), size = new Vector3(), rotation = new Quaternion(), matrix = new Matrix4();
   const up = new Vector3(0, 1, 0);
@@ -139,8 +134,8 @@ export function makeParlorRoom(onLoad) {
   // 1. Polished Dark Ebony-Slate Japanese Floor + Delicate Moonlit Silver-Frost Floor Rings
   const floorMat = new MeshStandardMaterial({
     map: miyabiWafuFloor(),
-    roughness: 0.34,
-    metalness: 0.16
+    roughness: 0.78,
+    metalness: 0.04
   });
   const floor = new Mesh(new PlaneGeometry(50, 48).rotateX(-Math.PI / 2), floorMat);
   floor.position.set(0, floorLevel, 0);
@@ -227,40 +222,30 @@ export function makeParlorRoom(onLoad) {
     }
   }
 
-  // 5. Flanking 3D Hanging Frost-Fire Shrine Lanterns (蒼火和風吊燈籠) + Balanced Moonlit Lighting
+  // 5. Frost-silk lanterns, red cord and tassels. The sill joins floor and painted garden.
+  lanterns(room, makeAtmosphereSprite("rgba(151,233,255,0.94)", "rgba(93,193,247,0.44)"));
   for (const side of [-1, 1]) {
-    const lx = side * 15.6, ly = 4.35, lz = -9.6;
-    block(ebony, lx, ly + 1.85, lz, 0.07, 2.2, 0.07);            // hanging rod
-    block(ebony, lx, ly + 0.78, lz, 1.24, 0.16, 1.24);          // lower eaves
-    block(ebony, lx, ly + 0.94, lz, 0.86, 0.18, 0.86);          // upper eaves
-    block(vermilion, lx, ly + 0.68, lz, 0.96, 0.06, 0.96);      // crimson trim
-    block(frostLanternCore, lx, ly, lz, 0.66, 1.18, 0.66);      // glowing frost-cyan core
-    for (const cx of [-0.34, 0.34]) {
-      for (const cz of [-0.34, 0.34]) {
-        block(ebony, lx + cx, ly, lz + cz, 0.08, 1.24, 0.08);   // lantern corner bars
-      }
-    }
-    block(ebony, lx, ly - 0.66, lz, 0.88, 0.14, 0.88);          // base frame
-    piece(cylinder, vermilion, lx, ly - 1.05, lz, 0.09, 0.62, 0.09); // crimson silk tassel
-
-    const lanternGlow = new PointLight(side < 0 ? 0x74e0ff : 0x8ae8ff, 7.6, 26, 1.5);
-    lanternGlow.position.set(lx - side * 1.4, ly - 0.2, lz + 1.4);
-    room.add(lanternGlow);
+    const light = new PointLight(0x83e8ff, 2.2, 9, 2);
+    light.position.set(side * 10.38, 2.9, -11.42);
+    room.add(light);
   }
-  // Subtle crimson torii warmth on the far left for richness
-  const toriiWarmth = new PointLight(0xff8a7a, 3.2, 20, 1.6);
-  toriiWarmth.position.set(-14.5, 2.4, -10.5);
-  room.add(toriiWarmth);
+  block(ebony, 0, -3.99, -12.92, 40, .32, .49);
+  block(vermilion, 0, -3.79, -12.92, 40, .095, .46);
+  block(platinum, 0, -3.728, -12.92, 40, .03, .44);
+  for (const x of [-16,-12,-8,-4,0,4,8,12,16]) {
+    block(darkIron, x, -3.96, -12.92, .22, .45, .55);
+    block(platinum, x, -3.7, -12.92, .24, .076, .55);
+  }
 
   // 6. Refined Japanese Ebony & Vermilion Lacquer Parlor Chairs (Seats 1, 2, 3)
   // Built as independent movable Groups so a winning player's chair smoothly slides back out of the way
   // to open floor space for their grounded celebration hops!
   const seatChairs = new Map();
   for (let seat = 1; seat <= 3; seat++) {
-    const [baseX, , baseZ] = parlorSeatPositions[seat];
+    const [baseX] = parlorSeatPositions[seat];
     const angle = parlorSeatAngles[seat];
     const homeX = seat === 1 ? 9.95 : seat === 3 ? -9.95 : baseX;
-    const homeZ = (seat === 1 || seat === 3) ? -0.35 : baseZ;
+    const homeZ = seat === 2 ? -9.20 : -0.35;
     const homeY = (seat === 1 || seat === 3) ? -0.22 : 0;
 
     const chairBatches = new Map();
@@ -268,24 +253,34 @@ export function makeParlorRoom(onLoad) {
       location.set(dx, y, dz);
       size.set(width, height, depth);
       rotation.setFromAxisAngle(up, 0);
-      const part = box.clone().applyMatrix4(matrix.compose(location, rotation, size));
+      const part = cushion.clone().applyMatrix4(matrix.compose(location, rotation, size));
       const parts = chairBatches.get(material) ?? [];
       parts.push(part);
       chairBatches.set(material, parts);
     };
-    chairPart(ebony, 0, -2.22, .30, 2.44, .24, 1.9);
-    chairPart(indigoSilk, 0, -2.04, .25, 2.18, .20, 1.66);
-    chairPart(vermilion, 0, .92, 1.20, 2.56, .18, .22);
-    chairPart(platinum, 0, 1.04, 1.20, 2.62, .06, .24);
+    const lift = seat === 2 ? .66 : 0;
+    chairPart(ebony, 0, -2.22 + lift, .30, 2.44, .24, 1.9);
+    chairPart(vermilion, 0, -2.11 + lift, .25, 2.30, .04, 1.79);
+    chairPart(indigoSilk, 0, -1.98 + lift, .25, 2.25, .26, 1.74);
+    chairPart(platinum, 0, -2.055 + lift, .25, 2.26, .022, 1.764);
+    chairPart(vermilion, 0, .98, 1.20, 2.58, .14, .24);
+    chairPart(ebony, 0, 1.105, 1.20, 2.76, .13, .32);
+    chairPart(platinum, 0, 1.05, 1.20, 2.64, .034, .34);
     chairPart(ebony, 0, -.39, 1.20, 2.44, 2.35, .18);
     chairPart(indigoSilk, 0, -.17, 1.07, 2.08, 1.77, .14);
+    for (const y of [.77, -.98]) chairPart(platinum, 0, y, 1.03, 2.16, .022, .048);
     for (const side of [-1, 1]) {
       chairPart(ebony, side * 1.15, -.57, 1.18, .20, 3.22, .22);
       chairPart(platinum, side * 1.15, .96, 1.18, .23, .12, .25);
-      chairPart(ebony, side * .91, -3.17, -.46, .27, 1.9, .26);
-      chairPart(ebony, side * .91, -3.13, 1.0, .27, 1.9, .26);
+      chairPart(platinum, side * 1.12, -.38, 1.058, .022, 2.48, .033);
+      chairPart(vermilion, side * 1.15, .74, 1.18, .215, .082, .232);
+      for (const z of [-.46, 1]) {
+        chairPart(ebony, side * .91, -3.17 + lift/2, z, .27, 1.9+lift, .26);
+        chairPart(platinum, side * .91, -3.98, z, .29, .105, .28);
+        chairPart(darkIron, side * .91, -4.06, z, .31, .13, .31);
+        chairPart(vermilion, side * .91, -2.43 + lift, z, .29, .076, .28);
+      }
     }
-
     const chairGroup = new Group();
     chairGroup.name = "ParlorChair_Seat" + seat;
     chairGroup.position.set(homeX, homeY, homeZ);
@@ -314,7 +309,7 @@ export function makeParlorRoom(onLoad) {
     for (const geometry of geometries) geometry.dispose();
   }
   box.dispose();
-  cylinder.dispose();
+  cushion.dispose();
 
   // 7. Subtle Drifting Miyabi Frost Foxfire Motes & Crimson Maple Sparks in the background
   const frostCount = 26;
