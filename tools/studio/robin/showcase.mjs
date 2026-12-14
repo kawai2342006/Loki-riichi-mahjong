@@ -2,7 +2,7 @@
 import { DefaultLoadingManager } from "three";
 import { MahjongBoard } from "../table-3d.mjs";
 import { openRobinPreview } from "../robin-preview.mjs";
-import { robinUrl } from "../robin-player.mjs";
+import { robinUrl, kohakuUrl } from "../robin-player.mjs";
 const $ = (s) => document.querySelector(s);
 const files = JSON.parse($("#files").textContent);
 $("#files").remove();
@@ -19,7 +19,13 @@ window.riichiAsset = (url) => {
   return urls.get(key);
 };
 DefaultLoadingManager.setURLModifier(window.riichiAsset);
-$("#save").href = window.riichiAsset(robinUrl);
+const selectedSeat = () => Number($("#actor").value);
+function setDownload() {
+  const right = selectedSeat() === 1;
+  $("#save").href = window.riichiAsset(right ? kohakuUrl : robinUrl);
+  $("#save").download = right ? "kohaku-blender.glb" : "robin.glb";
+}
+setDownload();
 const tags = [null, ...document.querySelectorAll(".tag")];
 for (const [seat, wind] of [..."東南西北"].entries()) {
   $("#centre").insertAdjacentHTML(
@@ -67,7 +73,8 @@ function animate(kind = "reset") {
     melds: [],
     bonusTiles: new Set(),
   }));
-  const opp = players[2];
+  const seat = selectedSeat();
+  const opp = players[seat];
   if (played) {
     opp.riichi = kind === "reach";
     opp.river.push({ tile: 89, order: 17, sideways: opp.riichi, bonus: false });
@@ -79,7 +86,7 @@ function animate(kind = "reset") {
     opp.drawn = 129;
     if (revealed) opp.winningTile = 129;
   }
-  const cue = kind === "reset" ? null : { i: 2, kind };
+  const cue = kind === "reset" ? null : { i: seat, kind, drawSeconds: 0.83 };
   if (kind !== "reset") {
     board.cast.reset();
     if (board.cast.animations.matches) {
@@ -97,7 +104,11 @@ function animate(kind = "reset") {
       reveal: revealed && !board.cast.animations.matches ? { at: performance.now(), flip: 345 } : null,
     },
   );
-  $('.dial-seat[data-seat="2"] .dial-points').textContent = opp.riichi ? "24000" : "25000";
+  for (const item of document.querySelectorAll('.dial-seat')) {
+    const active = Number(item.dataset.seat) === seat;
+    item.classList.toggle("dial-current", active);
+    item.querySelector(".dial-points").textContent = active && opp.riichi ? "24000" : "25000";
+  }
   if (kind === "tsumo") timer = setTimeout(() => animate("reveal"), 1070);
   else if (kind !== "reset") timer = setTimeout(() => animate("reset"), revealed ? 3050 : 1950);
 }
@@ -115,13 +126,13 @@ async function enter(model = false) {
   $("#model").hidden = $("#poses").hidden = !model;
   $("#see-model").setAttribute("aria-pressed", model);
   $("#see-table").setAttribute("aria-pressed", !model);
-  show(model ? "載入知更鳥…" : "載入牌桌中…");
+  show(model ? "載入角色…" : "載入牌桌中…");
   try {
     if (model) {
       for (const b of document.querySelectorAll("[data-move]")) b.toggleAttribute("data-playing", false);
       const obj = await openRobinPreview($(".character-stage"), (k, active) => {
         if (id === revision) $("[data-move=" + k + "]").toggleAttribute("data-playing", active);
-      });
+      }, selectedSeat());
       if (id !== revision) {
         obj?.dispose();
         return;
@@ -165,7 +176,12 @@ $("#see-table").onclick = () => {
 $("#see-model").onclick = () => {
   if (!preview) enter(true);
 };
-$("#opposite-style").onchange = () => animate("reset");
+$("#opposite-style").onchange = $("#right-style").onchange = () => animate("reset");
+$("#actor").onchange = () => {
+  setDownload();
+  if ($("#model").hidden) animate("reset");
+  else enter(true);
+};
 $("#actions").onclick = (e) => {
   const { cue, view } = e.target.dataset;
   if (view && board) {

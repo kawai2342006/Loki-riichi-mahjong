@@ -1,43 +1,49 @@
-# 雀研室 · 知更鳥 3D 與兩側 2.5D 角色交接
+# 雀研室 · 知更鳥與琥珀 3D、原畫切換及動作交接
 
-2026-12-14 更新於 `feat/live2d-characters`。基準係上傳 ZIP 所標示嘅 `6be4fa9`。保留 `start.bat` 原樣。以下先講現行版本，文末保留舊版調試記錄。
+2026-12-14 更新於 `feat/live2d-characters`。更新包以原上傳 ZIP `6be4fa9` 為基準，包含上一次知更鳥 3D 對照版。保留 `start.bat` 同原有 2.5D 圖檔。文末有 2.5D 原版記錄。
 
 ## 在牌桌驗收
 
 1. 由專案根目錄執行 `python -m http.server 8766 --bind 127.0.0.1`，開 [測試模式](http://127.0.0.1:8766/riichi-studio.html?test=1)。
-2. 在「鏡頭」依次選「立體 3D」「原畫 2.5D」「立體 3D」。觀察三家名牌同牌河，左右兩家唔應該重載。再切低視角同俯視，留意月環有冇裁切。
-3. 選「對家 · 知更鳥」試吃、碰、大明槓、暗槓、加槓、立直、榮和、自摸，再由「3D 角色」拖曳到側面檢查出牌。打開 [普通對局](http://127.0.0.1:8766/riichi-studio.html) 檢查實際自動摸打。想睇自動演出請先關閉系統「減少動態效果」。
-4. 檢查載入失敗時，可在瀏覽器開發者工具暫時攔截 `*robin.glb*` 請求。重新整理後牌桌應切回知更鳥原畫，鏡頭面板顯示提示。取消攔截後重新選 3D。
-
-以上流程已在桌面 Chromium 檢查過對家事件、3D 與原畫切換、普通對局出牌同模型載入失敗。獨立預覽另有離線測試。實機流暢度受顯示卡、解析度同瀏覽器影響。
+2. 揀「對家 · 知更鳥」，留意閒置時掌心向下、手指露喺兩端。按「摸牌」，畫面左邊嘅右手先移開，新牌出現，再一齊往內收。重複按可重播。測試模式用 0.83 秒，普通對局取電腦出牌等待與 0.49 秒較短者。
+3. 逐一試下家同對家嘅吃、碰、大明槓、暗槓、加槓、立直、榮和、自摸。開牌後應該見到一手叉腰、一手舉拳、張口笑同小跳。「3D 角色」可以旋轉同放大。系統「減少動態效果」會停用牌桌自動演出。
+4. 喺「鏡頭」獨立切換兩個座位嘅「立體 3D」同「原畫 2.5D」。用低視角同俯視睇手位。可攔截其中一個 GLB 請求測試原畫回退。上家西斯妮沿用原有 2.5D。
+5. 開 [普通對局](http://127.0.0.1:8766/riichi-studio.html) 確認摸牌同出牌相接。獨立預覽 `Riichi-Duet.html` 可離線雙擊，按「試演角色」揀位、「牌桌對照」試演，亦可揀「角色鑑賞」或下載模型。
 
 ## 現行檔案分工
 
 | 功能 | 路徑與修改要點 |
 | --- | --- |
-| 對家載入 | `tools/studio/parlor-cast.mjs` 只在 Seat 2 預設載入 `robin.glb`。異步載入以序號防止舊請求覆蓋新選擇。保留 `assets/studio/live2d/tsukiyo/` 作原畫切換同失敗回退。 |
-| 左右兩家 | 琥珀同西斯妮沿用 `live2d-puppet.mjs` 同 `assets/studio/live2d/{kohaku,cissnei}/`。保留兩側原圖、鏡向與手部遮罩。 |
-| 模型 | `tools/studio/robin/` 入面 `sculpt.mjs` 處理網格，`portrait.mjs` 處理臉、眼、頭髮同月環，`couture.mjs` 處理服裝與四肢，`choreography.mjs` 處理動作，`build.mjs` 組裝並輸出 `assets/studio/models/parlor/robin.glb`。重建腰封需要保留原本知更鳥參考圖。 |
-| 動作 | `robin-player.mjs` 套用輪廓著色、動畫混合與右手 `GripR` 取位。`table-3d.mjs` 依照同一時間軸更新打牌位置。吃、碰、三種槓共用 `Meld`，榮和與自摸使用 `Win`，開牌接 `Celebrate`。 |
-| 近鏡 | `character-preview.mjs` 依座位分流。`robin-preview.mjs` 用同一個 GLB，支援拖曳、滾輪、方向鍵、加減鍵及 Home。轉身與實戰切換互不影響。 |
-| 場地 | `frost-details.mjs`、`parlor-room.mjs`、`table-3d.mjs` 同 `studio.css` 處理蒼霜牌桌、風盤、牌身、立直棒、座椅、吊燈同地面燈光。`table-view.js` 在視窗短暫縮小時保留牌桌。 |
-| 離線展示 | `tools/studio/robin/showcase.html`、`showcase.mjs`、`showcase-build.mjs` 將實際渲染程式同必要素材封入單一 HTML。只用固定示範牌局，不會載入正式存檔或 AI。 |
+| 載入 | `tools/studio/parlor-cast.mjs` 預設 Seat 1 琥珀 `kohaku-blender.glb`、Seat 2 知更鳥 `robin.glb`。分開處理兩個選單與非同步請求。模型放喺 `assets/studio/models/parlor/`。舊 `kohaku.glb` 保留供原有用途。 |
+| 切換與後備 | `live2d-puppet.mjs` 同 `assets/studio/live2d/{kohaku,tsukiyo,cissnei}/` 保留原有三人原畫、手部遮罩及左右方向。 |
+| 知更鳥 | `tools/studio/robin/` 嘅 `sculpt.mjs` 處理網格，`portrait.mjs` 處理臉、眼、頭髮同月環，`couture.mjs` 處理衣服與四肢，`choreography.mjs` 生成 11 段動畫，`build.mjs` 組裝模型。重建腰封須保留原有參考圖。 |
+| 琥珀 | `tools/studio/kohaku.py` 喺 Blender 讀取上面嘅 GLB，沿用面部拓撲、分件關節同動作，重做金色雙馬尾、精靈耳、紅瞳、髮飾、外套、百褶裙、鞋襪同側座頭部角度。輸出可編輯原檔同 GLB。 |
+| 摸牌與打牌 | `rack-hands.mjs` 用兩節手臂逆向運動學定位手腕，`table-3d.mjs` 提供牌列端點同摸入間隔。兩者共用 `drawMotion`，動作進度 30% 出現新牌，34% 開始回拉，85% 入位。最後一張牌移除時保留抬手前位置。實戰出牌跟隨 `GripR`。 |
+| 演出 | `robin-player.mjs` 同時支援兩個 GLB。吃碰槓共用 `Meld`，榮和與自摸用 `Win`，開牌接 `Celebrate`。獨立站姿慶祝用 `Jump`。抬手同張口笑無新增語音。 |
+| 近鏡 | `character-preview.mjs` 依座位分流，`robin-preview.mjs` 支援拖曳、滾輪、方向鍵、加減鍵及 Home。 |
+| 場地 | `frost-details.mjs`、`parlor-room.mjs`、`table-3d.mjs` 同 `studio.css` 處理牌桌、風盤、牌身、立直棒、座椅、吊燈同地面燈光。 |
+| 離線展示 | `tools/studio/robin/showcase.html`、`showcase.mjs`、`showcase-build.mjs` 將演出和模型封入單一 HTML。只用固定示範牌局，唔會載入正式存檔或 AI。 |
 
-GLB 採用分件關節、預先計算嘅手部姿勢同裙襬變形，無 VRM 人形綁定或即時布料物理。使用 `KHR_materials_unlit`，額外描邊由雀研室渲染器套用。外部檢視器嘅輪廓可能略有差異。內含 11 段動畫，分別係 `Idle`、`Seat`、`Blink`、`Wave`、`Draw`、`Discard`、`Reach`、`Meld`、`Win`、`Celebrate`、`Jump`。今次匯出通過 glTF Validator，錯誤與警告均為 0。
+兩個模型都用分件關節、頂點色、裙襬形變同 `KHR_materials_unlit`。描邊、按牌列長度實時計算嘅手位、牌桌同鏡頭由播放程式處理。外部模型檢視器會睇到原始動作。兩份 GLB 都有 `Idle`、`Seat`、`Blink`、`Wave`、`Draw`、`Discard`、`Reach`、`Meld`、`Win`、`Celebrate`、`Jump`，glTF Validator 檢查為 0 錯誤、0 警告。
 
 ## 重新建置
 
-只玩遊戲毋須裝 Node。開發使用 Node.js 24，以下指令喺 Windows PowerShell 由專案根目錄逐行執行。
+只玩遊戲毋須裝 Node、Blender 或 Unity。以下開發指令用 Node.js 24 及 Blender 4.3.2，由專案根目錄喺 PowerShell 逐行執行。若 `blender` 未加入 PATH，可換成實際完整路徑。生成指令會重寫模型，請先另存手動雕改過嘅版本。
 
 ```powershell
 Set-Location tools/studio
 npm.cmd install --no-package-lock
 npm.cmd run model:robin
+blender -b --factory-startup --python-exit-code 1 -P kohaku.py -- ../../../Kohaku.blend
 npm.cmd run build
-npm.cmd run demo:robin -- ../../../Riichi-Robin-Preview.html
+npm.cmd run demo:robin -- ../../../Riichi-Duet.html
 ```
 
-修改角色幾何、貼圖或動作先重建 GLB。修改牌桌或角色播放器要重建 `assets/studio/js/table-3d.js`。最後一行只用於另行製作可離線開啟嘅預覽。保留模型節點同動畫名稱，更新模型時記得調整 `robin-player.mjs` 嘅 `robinUrl` 版本。更新網站時亦要更換 `riichi-studio.html` 相關 JS / CSS 快取版本。今版用 `20261214-songbird`。
+修改角色幾何或動作先重建對應 GLB。修改牌桌、角色播放器或模型網址後要重建 `assets/studio/js/table-3d.js`。最後一行只製作獨立預覽。換模型時更新 `robin-player.mjs` 入面嘅 URL 版本，同步更換 `riichi-studio.html` 相關資源版本。今版用 `20261214-duet`。
+
+## Blender 與 Unity 交接
+
+另附 `Kohaku-Workshop.zip`，解壓後用 Blender 開 `Kohaku.blend`，用 Unity Hub 開 `Kohaku-Unity`。Unity 試演專案讀 `Assets/StreamingAssets/kohaku-blender.glb`，同雀研室用嘅檔案逐位元一致。Unity 未於本環境實際試播。試演控制、操作說明同匯出腳本見工作包。喺 Blender 改完請匯出一次，將同一份 GLB 放去兩邊，保留所有節點同片段名稱。
 
 ---
 

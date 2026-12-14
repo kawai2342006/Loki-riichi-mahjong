@@ -41,7 +41,7 @@
 }
 #test-actions {
   display: grid;
-  grid-template-columns: repeat(8,minmax(0,1fr));
+  grid-template-columns: repeat(9,minmax(0,1fr));
   grid-column: 2 / -1;
   grid-row: 1;
   gap: .35rem;

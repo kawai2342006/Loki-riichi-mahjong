@@ -4,6 +4,7 @@ const StudioTestScenarios = (() => {
   const waiting = [0,1,2,9,10,11,18,19,20,31,31,31,29];
   const spare = [3,5,6,10,13,15,19,21,23,24,30];
   const presets = {
+    draw: { hand: waiting },
     chi: { hand: [1,2,...spare], discard: 0 },
     pon: { hand: [32,32,...spare], discard: 32 },
     daiminkan: { hand: [32,32,32,...spare.slice(0,10)], discard: 32 },
@@ -55,7 +56,7 @@ const StudioTestScenarios = (() => {
     }
     r.ps.forEach((p,i)=>{
       if (i!==actor) p.hand=deck.splice(0,13);
-      if (i===r.turn) {
+      if (i===r.turn && kind!=="draw") {
         if (fromDiscard) p.hand.push(cut);
         p.draw=p.hand.at(-1);
       }
@@ -70,7 +71,10 @@ const StudioTestScenarios = (() => {
     };
     const replies = new Map(seats.map(i=>[i,null]));
 
-    if (fromDiscard) {
+    if (kind==="draw") {
+      Game.draw(r,actor,false);
+      record({kind,i:actor,id:player.draw});
+    } else if (fromDiscard) {
       if (!Game.discard(r,previousSeat,cut)) throw Error("測試場景無法打出牌張");
       record({kind:"discard",i:previousSeat,id:cut});
       const claim=Game.claims(r,actor).find(action=>action.kind===kind);

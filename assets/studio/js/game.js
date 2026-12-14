@@ -693,7 +693,7 @@ const Game = (() => {
     }
     return out;
   }
-  const kindName=k=>({tsumo:"自摸",ron:"榮和",nine:"九種九牌",ankan:"暗槓",kakan:"加槓",daiminkan:"大明槓",chi:"吃",pon:"碰",pass:"跳過",reach:"立直"})[k]||k;
+  const kindName=k=>({draw:"摸牌",tsumo:"自摸",ron:"榮和",nine:"九種九牌",ankan:"暗槓",kakan:"加槓",daiminkan:"大明槓",chi:"吃",pon:"碰",pass:"跳過",reach:"立直"})[k]||k;
   function markCall(r){r.called=true;for(const p of r.ps)p.ippatsu=false;}
   function applyCall(r,i,a){
     const q=r.pending,p=r.ps[i],source=q.source,src=r.ps[source];
@@ -2500,6 +2500,9 @@ const StudioWin = (() => {
     }
     const flash=callAnnouncement(event);
     characterCue=event.i>0 && r.phase!=="result"?{kind:flash?.kind??(event.rinshan?"draw":event.kind),i:event.i}:null;
+    if (characterCue?.kind==="draw") {
+      characterCue.drawSeconds = testMode ? 0.83 : Math.min(0.49,data.prefs.speed/1000);
+    }
     if(flash){
       callFlash=flash;
       feedback(pos[flash.i]+Game.kindName(flash.kind));
@@ -2530,7 +2533,7 @@ const StudioWin = (() => {
     if(!step){finishTest();return;}
     r=step.state;
     changed(step.event);
-    if(!winReveal)testTimer=setTimeout(()=>playTestStep(run,index+1),callFlash?callDuration:260);
+    if(!winReveal)testTimer=setTimeout(()=>playTestStep(run,index+1),callFlash?callDuration:step.event.kind==="draw"?960:260);
   }
   function showTestScenario(kind,play){
     clearTimeout(testTimer);

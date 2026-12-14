@@ -1376,9 +1376,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .coach-actions { display: flex; flex: none; flex-wrap: wrap; gap: .25rem; }
 
 .opponent-options { align-items:center; padding-top:8px; border-top:1px solid #d5ded5; }
-#opposite-style { padding:.3rem .5rem; color:#224b40; background:#f5f8ee; border:1px solid #a4b9a8; border-radius:6px; font:600 .78rem var(--sans); }
-#opposite-status { grid-column:1/-1; font-size:.72rem; color:#8c4031; }
-#opposite-status:empty { display:none; }
+.opponent-options select { padding:.3rem .5rem; color:#224b40; background:#f5f8ee; border:1px solid #a4b9a8; border-radius:6px; font:600 .78rem var(--sans); }
+.opponent-options small { grid-column:1/-1; font-size:.72rem; color:#8c4031; }
+.opponent-options small:empty { display:none; }
 
 /* Frost-silk lacquer, shared with the 3D tile backs. Leave skin overrides intact. */
 .game-shell:not([data-live-scoreboard]) .moon-view:not([data-custom-back]) .moon-dora .tile-back {

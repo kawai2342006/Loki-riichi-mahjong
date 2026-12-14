@@ -6,6 +6,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { inlay, enamelBack, crest } from "./frost-details.mjs";
+import { drawMotion } from "./rack-hands.mjs";
 import { ParlorCast } from "./parlor-cast.mjs";
 import { makeParlorRoom } from "./parlor-room.mjs";
 export { openCharacterPreview } from "./character-preview.mjs";
@@ -46,17 +47,24 @@ function orderedHand(player) {
   if (player.drawn !== null) hand2.push(player.drawn);
   return hand2;
 }
-function standingHand(player, rightEdge) {
+function standingHand(player, rightEdge, seat) {
   const tiles = orderedHand(player);
-  const step = 0.67;
-  const span = Math.max(0, tiles.length - 1) * step + (player.drawn === null ? 0 : 0.22);
-  const rackStart = player.melds.length ? -4.1 : -(Math.max(0, tiles.length - 1) * step + 0.22) / 2;
-  const left = Math.min(rackStart, rightEdge - span - faceWidth(false, 0.96) / 2);
+  // Leave a palm-width at both ends. Reserve the draw gap before the draw
+  // so the thirteen standing tiles and the resting hand stay in place.
+  const linedUp = seat === 1 || seat === 2;
+  const step = linedUp ? 0.606 : 0.67;
+  const scale = linedUp ? 0.878 : 0.96;
+  const intervals = Math.max(0, tiles.length - 1);
+  const drawn = player.drawn !== null;
+  const span = intervals * step + (drawn ? 0.22 : 0);
+  const reserved = linedUp && !drawn ? span + step + 0.22 : span;
+  const rackStart = linedUp ? -reserved / 2 : player.melds.length ? -4.1 : -(intervals * step + 0.22) / 2;
+  const left = Math.min(rackStart, rightEdge - reserved - faceWidth(false, scale) / 2);
   return tiles.map((tile, index) => ({
     tile,
     x: left + index * step + (tile === player.drawn ? 0.22 : 0),
     z: HAND_Z,
-    scale: 0.96,
+    scale,
     standing: true
   }));
 }
@@ -847,6 +855,7 @@ export class MahjongBoard {
       this.prevMeldTileIds = game2.players.map((p, s) => new Set(meldPositions(p.melds, s).tiles.map(t => t.tile)));
     }
     this.cast.cue(characterCue);
+    this.drawnTiles = [];
     // Preserve active hand-tracked discard & meld tile slides across intermediate UI refreshes
     const prevTrip = !resetCast && this.trip?.handTracked ? this.trip : null;
     const prevSlides = !resetCast && this.meldSlides.length ? this.meldSlides : [];
@@ -866,7 +875,15 @@ export class MahjongBoard {
       side.rotation.y = seat * QUARTER_TURN;
       this.pieces.add(side);
       const melds = meldPositions(player.melds, seat);
-      const rack = standingHand(player, melds.edge);
+      const rack = standingHand(player, melds.edge, seat);
+      if (seat && rack.length) {
+        this.cast.setRow(seat, {
+          start: rack[0].x,
+          end: rack.at(-1).x,
+          gap: player.drawn !== null && rack.length > 1 ? rack.at(-1).x - rack.at(-2).x : 0,
+          z: HAND_Z
+        });
+      }
       const winner = player.winningTile !== null;
       const faceVisible = showHands || winner;
       const hit = focused?.seat === seat ? focused : null;
@@ -884,6 +901,9 @@ export class MahjongBoard {
           const placed = { ...location, bonus, z: handZ, standing: !faceVisible };
           const tile = this.piece(placed, faceVisible, winning);
           side.add(tile);
+          if (seat && !winner && location.tile === player.drawn) {
+            this.drawnTiles.push({ seat, tile, base: tile.position.clone() });
+          }
           if (winner && reveal?.flip > 0 && (seat === 0 || !showHands)) {
             this.flipping.push({ tile, base: tile.position.y, z: handZ, scale: placed.scale,
               at: reveal.at, duration: reveal.flip });
@@ -981,6 +1001,14 @@ export class MahjongBoard {
     this.frame = requestAnimationFrame((now) => {
       this.frame = null;
       const cast = this.cast.tick(now);
+      for (const { seat, tile, base } of this.drawnTiles ?? []) {
+        const phase = this.cast.actors.get(seat)?.puppet?.drawProgress?.() ?? 1;
+        const { visible, pull } = drawMotion(phase);
+        tile.visible = visible;
+        tile.position.copy(base);
+        tile.position.x += 0.39 * pull;
+        tile.position.z -= 0.14 * pull;
+      }
       if(Math.abs((this.rise??0)-cast.rise)>.001 || (!cast.rise && this.rise)){
         this.rise=cast.rise;
         this.frameCamera(this.host.clientWidth,this.host.clientHeight);

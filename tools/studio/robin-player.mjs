@@ -1,6 +1,9 @@
 import { AnimationClip, AnimationMixer, LoopOnce, Vector3 } from "three";
 
-export const robinUrl = "./assets/studio/models/parlor/robin.glb?v=20261214-r1";
+import { rackHands } from "./rack-hands.mjs";
+
+export const kohakuUrl = "./assets/studio/models/parlor/kohaku-blender.glb?v=20261214-b1";
+export const robinUrl = "./assets/studio/models/parlor/robin.glb?v=20261214-r2";
 const cueClip = {
   draw: "Draw",
   discard: "Discard",
@@ -46,7 +49,7 @@ function addLinework(material) {
 
 // All pose and expression data live inside the GLB. One clock for the fingers
 // and the tile avoids independent setTimeouts drifting on a slow GPU.
-export function createRobin(gltf, preview = false) {
+export function createRobin(gltf, preview = false, seat = 2) {
   const model = gltf.scene;
   const grip = model.getObjectByName("GripR");
   const mixer = new AnimationMixer(model);
@@ -87,9 +90,16 @@ export function createRobin(gltf, preview = false) {
       );
     }
   } else {
-    model.scale.setScalar(7.52);
-    model.position.set(0, -4.15, -8.84);
+    if (seat === 1) {
+      model.scale.setScalar(6.57);
+      model.position.set(8.81, -3.83, 0.04);
+      model.rotation.y = -Math.PI / 2 + 0.24;
+    } else {
+      model.scale.setScalar(7.52);
+      model.position.set(0, -4.15, -8.64);
+    }
   }
+  const seated = preview ? null : rackHands(model, seat);
   const idle = mixer.clipAction(clips.get(preview ? "Idle" : "Seat"));
   const blink = mixer.clipAction(clips.get("Blink")).setLoop(LoopOnce, 1);
   let action = null,
@@ -112,6 +122,7 @@ export function createRobin(gltf, preview = false) {
     cb?.();
   };
   function play(name, callback = null, wait = 0) {
+    seated?.restore();
     if (name === "Blink") {
       stopBlink();
       blinkDone = callback;
@@ -120,6 +131,7 @@ export function createRobin(gltf, preview = false) {
     }
     finish();
     stopBlink();
+    seated?.startGesture();
     key = preview && name === "Celebrate" ? "Jump" : name;
     action = mixer.clipAction(clips.get(key)).setLoop(LoopOnce, 1);
     // game.js holds the revealed tiles for 0.42 + 2.35 s. Allow 0.36 s
@@ -132,7 +144,7 @@ export function createRobin(gltf, preview = false) {
     idle.stop();
     mixer.update(0);
   }
-  function update(dt, reduced = false) {
+  function stepMixer(dt, reduced) {
     if (reduced) {
       if (action || blink.isRunning()) resetPose();
       return;
@@ -151,7 +163,13 @@ export function createRobin(gltf, preview = false) {
     }
     if (blinkDone && !blink.isRunning()) stopBlink();
   }
+  function update(dt, reduced = false) {
+    seated?.restore();
+    stepMixer(dt, reduced);
+    seated?.apply(key, action?.time ?? 0, action?.getClip().duration ?? 1);
+  }
   function resetPose() {
+    seated?.restore();
     finish();
     stopBlink();
     mixer.update(0);
@@ -162,10 +180,12 @@ export function createRobin(gltf, preview = false) {
     dispose,
     update,
     resetPose,
-    triggerCue(kind) {
+    setRow: (row) => seated?.setRow(row),
+    drawProgress: () => key === "Draw" ? action.time / action.getClip().duration : 1,
+    triggerCue(kind, _gestureMs, drawSeconds = 0.49) {
       if (!cueClip[kind]) return;
-      if (kind === "draw" && action) return;
       play(cueClip[kind], null, kind === "reveal" ? 0.36 : 0);
+      if (kind === "draw") action.setDuration(drawSeconds);
     },
     triggerBlink(cb) {
       if (!action || cb) play("Blink", cb);
