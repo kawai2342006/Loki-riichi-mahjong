@@ -4,8 +4,6 @@ import { parlorSeatAngles, parlorSeatPositions } from "./parlor-room.mjs";
 import { avatarUrl, styleAvatar } from "./anime-cel.mjs";
 import { createLive2DPuppet, hasLive2DSeat } from "./live2d-puppet.mjs";
 
-import { createRobin, robinUrl } from "./robin-player.mjs";
-
 const castFiles = [null, "kohaku", "tsukiyo", "aoba"];
 const gestures = {
   draw:      { time:310, hand:[.47,-.14,.52], nod:.12 },
@@ -83,7 +81,7 @@ function poseActor(actor, amt, gesture, glance = 0) {
 
 function release(actor) {
   if (!actor) return;
-  if (actor.puppet) {
+  if (actor.kind === "live2d") {
     actor.puppet?.dispose();
     return;
   }
@@ -129,34 +127,14 @@ export class ParlorCast {
     this.actors = new Map();
     this.animations = matchMedia("(prefers-reduced-motion: reduce)");
     this.disposed = false;
-    this.loader = new GLTFLoader();
-    this.select = document.querySelector("#opposite-style");
-    this.status = document.querySelector("#opposite-status");
-    this.generation = 0;
-    this.switchOpponent = () => this.load(this.loader, 2);
-    this.select?.addEventListener("change",this.switchOpponent);
-    for (let seat = 1; seat <= 3; seat++) this.load(this.loader, seat);
+    const loader = new GLTFLoader();
+    for (let seat = 1; seat <= 3; seat++) this.load(loader, seat);
   }
 
   async load(loader, seat) {
-    const rev=seat===2 ? ++this.generation : 0;
-    const stale=()=>this.disposed || (seat===2 && rev!==this.generation);
-    const show=msg=>{if(seat===2 && this.status && !stale())this.status.textContent=msg;};
     try {
       let actor;
-      if(seat===2 && this.select?.value!=="2d"){
-        show("載入 3D 中…");
-        try {
-          const puppet=createRobin(await loader.loadAsync(robinUrl));
-          actor={kind:"robin",model:puppet.model,puppet,last:performance.now(),nextBlink:performance.now()+2700};
-        } catch(error) {
-          if(stale())return;
-          console.warn("Robin 3D unavailable, loading original artwork",error);
-          if(this.select)this.select.value="2d";
-          show("3D 載入失敗，已切回原畫");
-        }
-      } else show("");
-      if (!actor && hasLive2DSeat(seat)) {
+      if (hasLive2DSeat(seat)) {
         const puppet = await createLive2DPuppet(seat, {
           tint: 0xfff7f0,
           bottomFade: 1.0
@@ -166,7 +144,7 @@ export class ParlorCast {
           return;
         }
         actor = makeLive2DActor(puppet, seat);
-      } else if (!actor) {
+      } else {
         const gltf = await loader.loadAsync(avatarUrl(seat));
         if (this.disposed) {
           release({ model:gltf.scene });
@@ -175,17 +153,12 @@ export class ParlorCast {
         try { actor = makeActor(gltf, seat); }
         catch (error) { release({ model:gltf.scene }); throw error; }
       }
-      if(stale()){release(actor);return;}
-      if(actor.kind==="robin")show("");
-      release(this.actors.get(seat));
       this.actors.set(seat, actor);
-      this.labels[seat].dataset.renderType=actor.kind??"model";
       this.scene.add(actor.model);
       this.labels[seat].setAttribute("data-character-model", "");
       this.onReady();
     } catch (error) {
-      show("角色載入失敗");
-      if (!stale()) console.warn("Could not load table character " + castFiles[seat], error);
+      if (!this.disposed) console.warn("Could not load table character " + castFiles[seat], error);
     }
   }
 
@@ -197,8 +170,7 @@ export class ParlorCast {
     for (const seat of seats) {
       const actor = this.actors.get(seat);
       if (!actor) continue;
-      if (actor.puppet) {
-        if(actor.kind==="robin")actor.last=now;
+      if (actor.kind === "live2d") {
         actor.puppet.triggerCue(event.kind, gesture.time * 1.35);
       } else {
         actor.cue = { gesture, started:now, kind:event.kind };
@@ -206,18 +178,18 @@ export class ParlorCast {
     }
   }
 
-  followsHand(seat) {
-    return Boolean(this.actors.get(seat)?.puppet);
+  isLive2D(seat) {
+    return this.actors.get(seat)?.kind === "live2d";
   }
 
   discardProgress(seat) {
     const actor = this.actors.get(seat);
-    return actor?.puppet ? actor.puppet.discardProgress() : -1;
+    return actor?.kind === "live2d" ? actor.puppet.discardProgress() : -1;
   }
 
   ensureDiscard(seat) {
     const actor = this.actors.get(seat);
-    if (!actor?.puppet || this.animations.matches) return false;
+    if (actor?.kind !== "live2d" || this.animations.matches) return false;
     const prog = actor.puppet.discardProgress();
     // Start discard animation unless it was just triggered in this same frame/cue
     if (prog < 0 || prog > 0.12) {
@@ -229,7 +201,7 @@ export class ParlorCast {
   discardOrigin(seat) {
     const actor = this.actors.get(seat);
     if (!actor) return null;
-    if (actor.puppet) return actor.puppet.heldTileWorldPosition();
+    if (actor.kind === "live2d") return actor.puppet.heldTileWorldPosition();
     return actor.model.localToWorld(new Vector3(.36, actor.right.shoulder.position.y - .19, .69));
   }
 
@@ -239,7 +211,7 @@ export class ParlorCast {
     for (const [seat, actor] of this.actors) {
       const elapsed = Math.max(0, now - actor.last) / 1000;
       actor.last = now;
-      if (actor.puppet) {
+      if (actor.kind === "live2d") {
         const reduced = this.animations.matches;
         if (!reduced && now >= actor.nextBlink) {
           actor.puppet.triggerBlink();
@@ -271,12 +243,12 @@ export class ParlorCast {
         wake = Math.min(wake, Math.max(18, actor.nextBlink - now));
       }
     }
-    return { animating, wake, celebrating, rise:this.actors.get(2)?.puppet?.rise?.()??0 };
+    return { animating, wake, celebrating };
   }
 
   reset() {
     for (const [seat, actor] of this.actors) {
-      if (actor.puppet) {
+      if (actor.kind === "live2d") {
         actor.puppet.resetPose();
         continue;
       }
@@ -288,10 +260,8 @@ export class ParlorCast {
 
   dispose() {
     this.disposed = true;
-    this.select?.removeEventListener("change",this.switchOpponent);
     for (const [seat, actor] of this.actors) {
       this.labels[seat].removeAttribute("data-character-model");
-      delete this.labels[seat].dataset.renderType;
       release(actor);
     }
     this.actors.clear();
