@@ -63,7 +63,7 @@ export const live2dCast = {
   3: {
     id: "cissnei",
     basePath: "./assets/studio/live2d/cissnei/",
-    version: "20261224-real-v1",
+    version: "20261224-real-v2",
     hasPoseSprites: true,
     hasWavePose: true,
     hasCelebrateStand: true,
@@ -196,6 +196,7 @@ const live2dDiscardVertex = /* glsl */ `
   uniform float uHaloFloat;
   uniform float uPush;       // 0 -> 1 forward push extension toward table
   uniform float uDrop;       // 0 -> 1 crisp downward tile placement snap (打落去)
+  uniform float uPluck;      // 0 -> 1 upward pluck arc when pulling a tile out from inside standing hand (手切)
   uniform float uPushScale;  // Subtle perspective growth of hand as it extends forward
   uniform float uSideSeat;   // 0 = opposite Seat 2, 1 = side seats (Seat 1 Kohaku / Seat 3 Cissnei)
   uniform float uSideDir;    // +1 = Seat 1 (right seat facing left), -1 = Seat 3 (left seat facing right)
@@ -249,16 +250,18 @@ const live2dDiscardVertex = /* glsl */ `
 
     // Seat 2 (front-facing): lift & extend ONLY her right forearm & hand cleanly OVER her standing wall
     // toward the river while her entire torso, obi, white skirt & hair stay behind the table rim!
-    float liftYFront = (0.046 * handMaskFront + 0.068 * tipMaskFront) * uSize.y * (0.45 + 0.55 * uPush);
+    float pluckYFront = (0.036 * handMaskFront + 0.052 * tipMaskFront) * uSize.y * uPluck;
+    float liftYFront = (0.046 * handMaskFront + 0.068 * tipMaskFront) * uSize.y * (0.45 + 0.55 * uPush) + pluckYFront;
     float pushZFront = (0.105 * handMaskFront + 0.165 * tipMaskFront) * uSize.y * uPush;
-    float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush;
+    float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush + (0.048 * handMaskFront + 0.034 * tipMaskFront) * uSize.x * uPluck;
     float dropYFront = -0.016 * uSize.y * uDrop * tipMaskFront;
 
     // Side seats (Seat 1 Kohaku extends -X; Seat 3 Cissnei extends +X) cleanly ABOVE their standing tiles!
-    float liftYSide = (0.020 * handMaskSide + 0.010 * tipMaskSide) * uSize.y;
+    float pluckYSide = (0.022 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPluck;
+    float liftYSide = (0.024 * handMaskSide + 0.014 * tipMaskSide) * uSize.y + pluckYSide;
     float dropYSide = -(0.014 * tipMaskSide) * uSize.y * uDrop;
     float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
-    float pushZSide = (0.045 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPush;
+    float pushZSide = (0.048 * handMaskSide + 0.032 * tipMaskSide) * uSize.y * uPush + 0.025 * handMaskSide * uSize.y * uPluck;
 
     float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
     float pushZ = mix(pushZFront, pushZSide, uSideSeat);
@@ -301,7 +304,7 @@ const live2dDiscardVertex = /* glsl */ `
       ? 1.0
       : (uSideDir > 0.0
           ? smoothstep(0.37, 0.43, uv.y)
-          : smoothstep(0.32, 0.37, uv.y) * smoothstep(0.63, 0.68, uv.x));
+          : smoothstep(0.41, 0.46, uv.y) * smoothstep(0.55, 0.61, uv.x));
     vArmOverTable = smoothstep(0.06, 0.34, max(handMask, tipMask)) * upperArmBand;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -347,9 +350,10 @@ const live2dMeldVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: mirrored arm on viewer-right u>0.65)
+    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: right arm crossing to viewer-right u>0.58)
     float sideU = mix(uv.x, 1.0 - uv.x, step(uSideDir, 0.0));
-    float armMaskSide = (1.0 - smoothstep(0.24, 0.35, sideU))
+    float sideArmSpan = uSideDir < 0.0 ? 0.42 : 0.35;
+    float armMaskSide = (1.0 - smoothstep(sideArmSpan - 0.11, sideArmSpan, sideU))
                       * smoothstep(0.22, 0.32, uv.y)
                       * (1.0 - smoothstep(0.64, 0.72, uv.y));
     float handTipMaskSide = (1.0 - smoothstep(0.14, 0.28, sideU)) * armMaskSide;
@@ -971,6 +975,7 @@ export async function createLive2DPuppet(seat, options = {}) {
         uHaloFloat: { value: 0 },
         uPush: { value: 0 },
         uDrop: { value: 0 },
+        uPluck: { value: 0 },
         uPushScale: { value: isPreview ? 0.14 : 0.10 },
         uSideSeat: { value: sideSeatVal },
         uSideDir: { value: sideDirVal },
@@ -1211,8 +1216,10 @@ export async function createLive2DPuppet(seat, options = {}) {
     //   0.44..0.64s: Tile glides onto river as arm finishes follow-through
     //   0.64..0.92s: Smoothly return back down into chair
     discardTimer: -1,
-    discardDuration: 0.92,
+    discardDuration: 0.88,
     discardReach: false,
+    discardDrawn: true,      // true = 摸切 (剛入章牌 from right draw end), false = 手切 (手牌內牌 plucked from rack interior)
+    discardCutRatio: 1.0,    // 0..1 relative slot inside standing hand when discardDrawn === false
     // Right-hand meld-push choreography (吃 / 碰 / 槓: push tiles from center -> right meld corner!)
     meldTimer: -1,
     meldDuration: 0.96,
@@ -1250,12 +1257,16 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.onWaveDone = onDone ?? null;
   }
 
-  function triggerDiscard(isReach = false, onDone = null) {
+  function triggerDiscard(isReach = false, onDone = null, opts = null) {
     state.celebrateTimer = -1;
     state.waveTimer = -1;
     state.meldTimer = -1;
     state.discardTimer = 0;
     state.discardReach = Boolean(isReach);
+    const isDrawn = opts?.drawn !== false;
+    state.discardDrawn = isDrawn;
+    state.discardCutRatio = isDrawn ? 1.0 : MathUtils.clamp(opts?.cutRatio ?? 0.42, 0.0, 0.85);
+    state.discardDuration = isDrawn ? 0.86 : 1.06;
     state.onDiscardDone = onDone ?? null;
   }
 
@@ -1277,9 +1288,9 @@ export async function createLive2DPuppet(seat, options = {}) {
     if (onDone) state.onCelebrateDone = onDone;
   }
 
-  function triggerCue(kind, durationMs) {
+  function triggerCue(kind, durationMs, _drawSec, opts = null) {
     if (kind === "discard" || kind === "reach") {
-      triggerDiscard(kind === "reach");
+      triggerDiscard(kind === "reach", null, opts);
       return;
     }
     if (kind === "chi" || kind === "pon" || kind === "daiminkan" || kind === "ankan" || kind === "kakan") {
@@ -1367,35 +1378,50 @@ export async function createLive2DPuppet(seat, options = {}) {
       }
     }
 
-    // 3. Slight Stand-Up + Foreshortened Forward-Push Discard Choreography (0.92s)
-    let discardStand = 0;    // 0..1 slight rise out of chair (企起小小身)
+    // 3. Dual Discard Choreography:
+    //   Mode A — 摸切 (discardDrawn = true, 剛入章牌): Direct pickup from outer right-hand draw slot & crisp forward push (0.86s, release 0.42s)
+    //   Mode B — 手切 (discardDrawn = false, 手牌內牌): Reach inward into standing hand -> pluck tile HIGH UP over rack -> arc onto river (1.06s, release 0.52s)
+    let discardStand = 0;    // 0..1 slight rise out of chair
     let discardAlpha = 0;    // 0..1 crossfade into pose-discard.webp
     let discardPush = 0;     // 0..1 reach extension toward table/river
-    let discardDrop = 0;     // 0..1 crisp downward tile-placing dip (打落去)
+    let discardDrop = 0;     // 0..1 crisp downward tile-placing dip
+    let discardPluck = 0;    // 0..1 upward pluck arc out of interior standing hand (手切 only!)
+    let discardInspect = 0;  // 0..1 lateral shift into interior hand rack during Beat 1 (手切 only!)
     let discardNod = 0;
     let discardTilt = 0;
     let discardCall = 0;
     if (state.discardTimer >= 0) {
       state.discardTimer += step;
       const d = state.discardTimer;
-      if (d >= state.discardDuration) {
+      const dur = state.discardDuration;
+      if (d >= dur) {
         state.discardTimer = -1;
         const cb = state.onDiscardDone;
         state.onDiscardDone = null;
         cb?.();
-      } else {
-        // Rise up slightly FIRST (0..0.18s), hold while placing tile, settle smoothly back down (0.64..0.92s)
-        discardStand = MathUtils.smoothstep(d, 0.0, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.64, 0.92));
-        // Crisp crossfade into dedicated tile-placing pose sprite
-        discardAlpha = MathUtils.smoothstep(d, 0.04, 0.14) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.84));
-        // Smooth reach over standing tiles (0.14..0.42s peak, hold briefly, retract 0.52..0.78s)
-        discardPush = MathUtils.smoothstep(d, 0.14, 0.42) * (1.0 - MathUtils.smoothstep(d, 0.52, 0.78));
-        // Graceful downward wrist dip right as she places/releases the tile onto the river (0.24..0.46s)
-        discardDrop = MathUtils.smoothstep(d, 0.24, 0.46) * (1.0 - MathUtils.smoothstep(d, 0.54, 0.76));
-        discardNod = discardStand * 0.15 + discardPush * 0.34;
-        discardTilt = discardStand * 0.03 - discardPush * 0.025;
+      } else if (state.discardDrawn) {
+        // Mode A: 摸切 (剛入章牌) — quick, direct pick from her right-hand draw end & crisp forward release at 0.42s
+        discardStand = MathUtils.smoothstep(d, 0.0, 0.15) * (1.0 - MathUtils.smoothstep(d, 0.58, dur));
+        discardAlpha = MathUtils.smoothstep(d, 0.03, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.62, dur - 0.05));
+        discardPush = MathUtils.smoothstep(d, 0.12, 0.39) * (1.0 - MathUtils.smoothstep(d, 0.48, 0.74));
+        discardDrop = MathUtils.smoothstep(d, 0.24, 0.43) * (1.0 - MathUtils.smoothstep(d, 0.50, 0.72));
+        discardNod = discardStand * 0.13 + discardPush * 0.28;
+        discardTilt = discardStand * 0.025 - discardPush * 0.02;
         if (state.discardReach) {
-          discardCall = MathUtils.smoothstep(d, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.58, 0.85));
+          discardCall = 0.80 * MathUtils.smoothstep(d, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.56, 0.80));
+        }
+      } else {
+        // Mode B: 手切 (手牌內牌) — Beat 1 (0..0.28s): reach inward & pluck tile HIGH UP out of rack; Beat 2 (0.28..0.58s): arc over tiles & drop onto river at 0.52s
+        discardStand = MathUtils.smoothstep(d, 0.0, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.74, dur));
+        discardAlpha = MathUtils.smoothstep(d, 0.03, 0.13) * (1.0 - MathUtils.smoothstep(d, 0.78, dur - 0.05));
+        discardInspect = MathUtils.smoothstep(d, 0.02, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.34, 0.58));
+        discardPluck = MathUtils.smoothstep(d, 0.06, 0.25) * (1.0 - MathUtils.smoothstep(d, 0.38, 0.60));
+        discardPush = MathUtils.smoothstep(d, 0.22, 0.50) * (1.0 - MathUtils.smoothstep(d, 0.60, 0.88));
+        discardDrop = MathUtils.smoothstep(d, 0.36, 0.54) * (1.0 - MathUtils.smoothstep(d, 0.62, 0.84));
+        discardNod = discardInspect * 0.26 + discardStand * 0.14 + discardPush * 0.30;
+        discardTilt = -discardInspect * 0.055 + discardStand * 0.03 - discardPush * 0.025;
+        if (state.discardReach) {
+          discardCall = 0.80 * MathUtils.smoothstep(d, 0.04, 0.16) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.94));
         }
       }
     }
@@ -1656,11 +1682,17 @@ export async function createLive2DPuppet(seat, options = {}) {
       const toLocalX = (wx, wz) => wx * cosY - wz * sinY;
       const toLocalZ = (wx, wz) => wx * sinY + wz * cosY;
 
-      // Side-Seat Discard: gentle rise above standing wall, smooth natural lean toward river
-      // (Seat 1: -X/-Z; Seat 3: +X/+Z), keeping outstretched arm cleanly ABOVE all standing tiles!
-      const dLiftY = discardStand * 0.26;
-      const dWorldX = -dir * discardPush * 0.44;
-      const dWorldZ = -dir * discardPush * 0.18;
+      // Side-Seat Dual Discard (Seat 1 Kohaku: dir=+1, drawn tile at -Z top-right; Seat 3 Cissnei: dir=-1, drawn tile at +Z bottom-left foreground!):
+      //   - 摸切 (discardDrawn=true): shifts directly to her right-hand outer drawn-tile slot (-dir * 1.32 along Z) & pushes straight onto river!
+      //   - 手切 (discardDrawn=false): shifts inward to interior hand slot along rack, plucks HIGH OVER standing tiles (+0.88), and arcs onto river!
+      const baseClearLift = isRightSeat ? 0.28 : 0.36;
+      const dLiftY = discardStand * baseClearLift + discardPluck * (isPreview ? 0.10 : 0.14);
+      const dWorldX = -dir * (discardPush * (isPreview ? 0.22 : 0.48) + discardInspect * (isPreview ? 0.08 : 0.16));
+      const drawnSlotZ = -dir * (isPreview ? 0.32 : 1.32);
+      const innerSlotZ = dir * MathUtils.lerp(isPreview ? 0.38 : 1.65, isPreview ? 0.06 : 0.15, state.discardCutRatio);
+      const dWorldZ = state.discardDrawn
+        ? drawnSlotZ * discardStand * (1.0 - 0.32 * discardPush)
+        : innerSlotZ * discardInspect - dir * discardPush * 0.22;
 
       // Side-Seat Meld (吃/碰/槓): gather near center then pull decisively back toward her meld rail
       // AND sweep smoothly into her own meld corner (Seat 1: top-right -Z; Seat 3: bottom-left +Z)!
@@ -1685,17 +1717,24 @@ export async function createLive2DPuppet(seat, options = {}) {
       rig.rotation.z = jumpTilt + dir * (discardPush * 0.035 - mPullPos * 0.045);
     } else {
       // Keep Seat 2's torso, obi & white skirt strictly BEHIND the far table rim (-7.78) & standing wall (-6.43)!
-      // Only her right forearm & hand reach smoothly OVER the standing tiles via the surgical arm-only vertex mask!
-      const discardLiftY = discardStand * (isPreview ? 0.16 : 0.48);
+      // Dual Discard for Seat 2 (drawn tile is on viewer-LEFT -X; interior hand tiles are toward center/viewer-RIGHT +X):
+      //   - 摸切 (discardDrawn=true): picks directly from her right-hand viewer-left drawn slot (-X) & pushes forward
+      //   - 手切 (discardDrawn=false): reaches inward across her rack (+X), plucks HIGH UP over standing wall, then drops onto river
+      const discardLiftY = discardStand * (isPreview ? 0.16 : 0.48) + discardPluck * (isPreview ? 0.14 : 0.24);
       const discardLeanZ = discardPush * (isPreview ? 0.22 : 0.14);
       const discardLeanX = discardPush * (isPreview ? 0.04 : 0.015);
+      const frontDrawX = isPreview ? -0.18 : -0.38;
+      const frontInnerX = MathUtils.lerp(isPreview ? 0.42 : 1.48, isPreview ? 0.14 : 0.42, state.discardCutRatio);
+      const discardRackX = state.discardDrawn
+        ? frontDrawX * discardStand * (1.0 - 0.35 * discardPush)
+        : frontInnerX * discardInspect + (isPreview ? 0.08 : 0.24) * discardPush;
 
       const meldLiftY = meldStand * (isPreview ? 0.12 : 0.42);
       const meldLeanZ = Math.max(0, meldSweep) * (isPreview ? 0.14 : 0.14);
       const jumpShiftX = celebAlpha * (isPreview ? 0 : (cfg.celebWorldX ?? 0));
       const jumpShiftZ = celebAlpha * (isPreview ? 0.18 : (cfg.celebWorldZ ?? 0.55));
 
-      rig.position.x = meldShiftX + jumpShiftX;
+      rig.position.x = discardRackX + meldShiftX + jumpShiftX;
       rig.position.y = discardLiftY + meldLiftY + crouchY + jumpLiftY;
       rig.position.z = discardLeanZ + meldLeanZ + jumpShiftZ;
       rig.rotation.x = discardLeanX + meldStand * 0.02;
@@ -1769,6 +1808,7 @@ export async function createLive2DPuppet(seat, options = {}) {
       ud.uHaloFloat.value = haloFloat;
       ud.uPush.value = discardPush;
       ud.uDrop.value = discardDrop;
+      ud.uPluck.value = discardPluck;
       ud.uBlink.value = effectiveBlink;
       ud.uCall.value = state.callWeight * (1.0 - state.happyWeight);
       ud.uHappy.value = state.happyWeight;
@@ -1817,22 +1857,23 @@ export async function createLive2DPuppet(seat, options = {}) {
       const ud = discardMaterial.uniforms;
       const uPush = ud.uPush.value;
       const uDrop = ud.uDrop.value;
+      const uPluck = ud.uPluck.value;
       let px = (handTip[0] - 0.5) * width;
       let py = (handTip[1] - 0.5) * height;
       if (isSideSeat) {
-        const liftYSide = (0.020 + 0.010) * height;
+        const liftYSide = (0.024 + 0.014) * height + (0.022 + 0.030) * height * uPluck;
         const dropYSide = -0.014 * height * uDrop;
         const extendXSide = -sideDirVal * (0.052 + 0.036) * width * uPush;
-        const pushZSide = (0.045 + 0.030) * height * uPush;
+        const pushZSide = (0.048 + 0.032) * height * uPush + 0.025 * height * uPluck;
         px += extendXSide;
         py += liftYSide + dropYSide;
         const tileOffsetY = -0.22;
         const pz = 0.72 + pushZSide + 0.16;
         return rig.localToWorld(new Vector3(px, py + height * 0.5 + tileOffsetY, pz));
       }
-      const liftY = (0.046 + 0.068) * height * (0.45 + 0.55 * uPush) - 0.016 * height * uDrop;
+      const liftY = (0.046 + 0.068) * height * (0.45 + 0.55 * uPush) + (0.036 + 0.052) * height * uPluck - 0.016 * height * uDrop;
       const pushZ = (0.105 + 0.165) * height * uPush;
-      const inwardX = (0.032 + 0.022) * width * uPush;
+      const inwardX = (0.032 + 0.022) * width * uPush + (0.048 + 0.034) * width * uPluck;
       px += inwardX;
       py += liftY;
       const tileOffsetY = isPreview ? -0.08 : -0.14;
@@ -1918,6 +1959,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     update,
     handWorldPosition,
     heldTileWorldPosition,
+    discardHoldSeconds: () => (state.discardDrawn ? 0.42 : 0.52),
     discardProgress: () => state.discardTimer >= 0 ? state.discardTimer : -1,
     isDiscarding: () => state.discardTimer >= 0,
     isMelding: () => state.meldTimer >= 0,

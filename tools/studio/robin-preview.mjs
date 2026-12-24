@@ -163,11 +163,14 @@ export async function openRobinPreview(host, onMotion, seat = 2) {
       manual = false;
       onMotion(name, false);
     };
-    if (["Wave", "Discard", "Meld"].includes(name) && scale < 0.94) zoom(0.94);
+    if (["Wave", "Discard", "DiscardDrawn", "DiscardHand", "Meld"].includes(name) && scale < 0.94) zoom(0.94);
     if (name === "Celebrate") {
       zoom(1.84);
       avatar.triggerCelebrate(2.42, cb);
-    } else if (name === "Discard") avatar.triggerDiscard(false, cb);
+    } else if (name === "Discard" || name === "DiscardDrawn" || name === "DiscardHand") {
+      const isDrawn = name !== "DiscardHand";
+      avatar.triggerDiscard(false, cb, { drawn: isDrawn, cutRatio: isDrawn ? 1.0 : 0.35 });
+    }
     else if (name === "Meld") avatar.triggerMeld(cb);
     else if (name === "Wave") avatar.triggerWave(cb);
     else avatar.triggerBlink(cb);
@@ -183,15 +186,16 @@ export async function openRobinPreview(host, onMotion, seat = 2) {
     avatar.update((t - last) / 1000, reduced.matches && !manual);
     last = t;
     const d = avatar.discardProgress();
-    tile.visible = d >= 0 && d < 0.67;
+    const hold = avatar.discardHoldSeconds ? avatar.discardHoldSeconds() : 0.44;
+    tile.visible = d >= 0 && d < hold + 0.23;
     if (tile.visible) {
       tile.position.copy(avatar.heldTileWorldPosition());
-      if (d >= 0.44) {
-        const f = (d - 0.44) / 0.23;
+      if (d >= hold) {
+        const f = (d - hold) / 0.23;
         tile.position.y -= 0.34 * f * f;
         tile.position.z += 0.52 * f;
       }
-      tile.rotation.x = 0.16 + Math.min(1, d / 0.68) * 1.3;
+      tile.rotation.x = 0.16 + Math.min(1, d / (hold + 0.24)) * 1.3;
     }
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);

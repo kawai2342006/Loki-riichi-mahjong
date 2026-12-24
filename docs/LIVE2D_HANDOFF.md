@@ -78,11 +78,18 @@ npm.cmd run demo:robin -- ../../../Riichi-Duet.html
    - **桌面頂部實時 3D 遮擋著色器（`uTableClip`）**：喺 `live2dFragment` 實作精準射線—3D 桌體圓角方塊求交，令麻雀桌面與銀紅邊框由上方向前乾淨 **COVER 住琥珀下身衣服／裙襬／低垂袖襬**（附微弱桌緣接觸陰影），而打牌／副露伸出嘅上手臂與手掌（`upperArmBand`, `v >= 0.43`）自然越過桌邊與牌牆，任何鏡頭角度零重疊穿模。
    - **全新手繪動作與世界空間方向修正**：順序重新手繪並以亞像素 ECC 對齊（`< 0.5px`）`pose-discard.webp`（於胸前高度 `v ≈ 0.49` 自然伸直右手掌心向下越過企牌上方推出去，徹底消除曲腕與穿牌模）與 `pose-meld.webp`（抬手向自身右側掃拉副露＋開眼露虎牙笑）；修正 `live2d-puppet.mjs` 側位世界座標位移轉換與深度避讓，打牌時手掌全程穩固高於企牌頂部（零穿牌模），吃／碰／槓則明確向自身右側右上副露角拉動（`向右拉`），並與滑動副露牌同步。
    - **榮和／自摸拉開座椅＋雙腳企地連貫起跳慶祝（兩段式手繪幀 v8c，用戶已確認非常滿意）**：`parlor-room.mjs` 嘅可動座椅群組（`seatChairs`）喺開牌時平滑拉開騰出右側空地；新增 1:1 頭身比例對齊嘅手繪企地姿勢 `pose-celebrate-stand.webp` 與腳底錨定輕柔蹲伸著色器（`live2dCelebrateStandVertex`，3.6% 自然屈膝幅度零震動、無重複落地壓縮），實現完整流暢嘅 **「雙腳企實右側地板 → 自然輕微蓄力 → 彈起切換凌空 `\o/` 慶祝 → 雙腳落地再連跳三下 → 企穩微笑坐返落椅」**，配隨高度變化嘅地面接觸陰影，完全唔飛上桌面、唔裁邊亦零穿模。
-6. **上家（Seat 3 · 西斯妮 / Cissnei `20261224-real-v1` — 100%《FF7 Rebirth》真人級寫實 CG 風 2.5D Live2D 全套＋兩段式企地連跳實裝完成）**：
-   - 嚴格參照用戶提供嘅 IG `rekka_shuriken` 15 張原圖（特別係 `#00` 黑色絲緞蕾絲立領掛脖旗袍晚禮服＋金髮簪珍珠耳環、`#04` 近鏡五官膚質），全面重製為 **《FF7 Rebirth》次世代真人級 3D CG 寫實風格**（`assets/studio/live2d/cissnei/`）：真實紅銅微捲及肩髮、斜分碎劉海、暖琥珀棕虹膜、剔透瓷白真人皮膚光影、立體黑玫瑰蕾絲立領黑色絲緞掛脖旗袍與黑色細帶高跟鞋。
-   - **45° 向右望向牌桌中央＋露肩裸臂桌面遮擋微調（`uSideDir = -1`）**：坐姿（`tableHeight: 7.35`, `shoulderWorldY: 1.92`, `seatXOffset: -0.34`, `seatZOffset: -1.30`, `tableYaw: +0.44`），單獨為 Seat 3（`uSideDir < 0`）放寬裸臂手肘遮罩（`v >= 0.32, u >= 0.63`，完全不影響 Seat 1 琥珀垂袖遮擋），令整條裸左臂越過左側企牌上方（手腕 `y ≈ +1.20` 高於企牌頂 `+0.88`）零穿模出牌。
-   - **全套 9 張真實渲染幀（ECC 亞像素誤差 < 0.08px，深色星見雅底零白邊／零髮隙白點／完整保護珍珠耳環高光）**：`base.webp`、`face-blink.webp`（自然閉眼睫毛）、`face-call.webp`（開眼清晰鳴牌口型）、`face-happy.webp`（開眼暖笑）、`pose-discard.webp`、`pose-meld.webp`、`pose-wave.webp`、**`pose-celebrate-stand.webp` + `pose-celebrate.webp`**（已補齊並啟用 `hasCelebrateStand: true`、`heightRatio: 0.955`、`celebScale: 1.36`、`celebStandCenterY: 2.87`、`celebCenterY: 3.30`，雙腳高跟鞋底精準平貼地板 `Y = -4.104` 實現 1:1 兩段式企地蓄力連跳三下且避開左上寶牌盒）。
-   - **2D 頭像與切入立繪同步換新**：更新 `assets/studio/characters/cissnei-avatar.webp` 與 `cissnei-cut-in.webp` 為同款真人寫實 CG 黑色蕾絲旗袍造型（`?v=20261224-real-v1`）。
+6. **上家（Seat 3 · 西斯妮 / Cissnei `20261224-real-v2` — 100%《FF7 Rebirth》真人級寫實 CG 風＋前景右手越牌出牌／右手拉副露＋自然立直神情＋兩段式企地連跳）**：
+   - 嚴格參照用戶提供嘅 IG `rekka_shuriken` 15 張原圖（`#00` 黑色絲緞蕾絲立領掛脖旗袍晚禮服＋金髮簪珍珠耳環、`#04` 近鏡五官膚質），全面重製為 **《FF7 Rebirth》次世代真人級 3D CG 寫實風格**（`assets/studio/live2d/cissnei/`）。
+   - **修正為真實右撇子麻雀手姿（前景右手拉副露 & 前景右手高越企牌出牌，左臂安放膝上）**：
+     - 重新渲染並亞像素對齊（`< 0.06px`）`pose-meld.webp` 與 `pose-discard.webp`：遠端左臂自然放喺大腿，改由**近鏡前景右手（掌心向下、清楚露出右手手背）**橫越胸前（`handTip = [0.8519, 0.5000]`，未抬升前世界高度已達 `Y = +1.084` 高於企牌頂 `+0.880`），吃／碰／槓時拉向佢自己右手邊（左下近鏡副露角 `+Z`），出牌時手掌與所持 3D 麻雀牌全程高於企牌頂（摸切 `Y = +1.50`、手切抽牌 `Y = +2.03`），徹底消除舊版左臂過低穿過企牌問題。
+     - 更新 `face-call.webp` 為冷靜銳利眼神＋自然粉潤微抿自信淺笑（零深色張口黑影），令立直（`Reach`）與鳴牌神情自然逼真。
+   - **兩段式 1:1 雙腳企地連跳慶祝**：`pose-celebrate-stand.webp` + `pose-celebrate.webp`（`hasCelebrateStand: true`、`heightRatio: 0.955`、`celebScale: 1.36`），高跟鞋底精準平貼地板 `Y = -4.104` 連跳三下。
+7. **全角色雙打牌系統（「剛入章／摸切 `tsumogiri`」vs「手牌內／手切 `tedashi`」＋3D 理牌入章動畫）**：
+   - `game.js` 於 `Game.discard` 精準記錄每手棄牌屬於 `drawn: true`（剛摸入章牌）抑或 `drawn: false`（手牌內牌，連同手牌位置比例 `cutRatio` 及保留入章牌 `keptDraw`）。
+   - **立體 3D 模式（琥珀 `kohaku-blender.glb`、知更鳥 `robin.glb` via `rack-hands.mjs` + `robin-player.mjs`）** 及 **原畫 2.5D 模式（琥珀、知更鳥、西斯妮 via `live2d-puppet.mjs`）** 全部實裝兩套截然不同嘅打牌軌跡：
+     - **摸切（打剛入章牌）**：右手直接移去牌列最右端剛摸入章位（知更鳥畫面左端、琥珀右上遠端、西斯妮左下近鏡端）爽快拎起直接推出牌河，13 張企牌原封不動。
+     - **手切（打手牌內牌）**：右手先橫移伸入企牌列中段目標位置（伴隨低頭審視手牌微動作）、向上高弧度抽出牌張越過企牌頂打落牌河；同時 `table-3d.mjs`（`handTucks`）將原本擺喺摸牌空位嘅保留入章牌平滑滑入排序位置並合攏缺口（理牌入章）。
+   - 測試模式（`?test=1`）及「3D 角色」預覽（全三家 Seat 1/2/3）同步新增 **「摸切」** 與 **「手切」** 獨立測試掣。
 
 ---
 

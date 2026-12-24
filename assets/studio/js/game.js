@@ -605,8 +605,13 @@ const Game = (() => {
     if(reach && !reachIds(r,i).includes(id))return false;
     const declare=reach?(!r.called && !p.river.length?2:1):0;
     if(p.riichi)p.ippatsu=false;
+    const oldDraw=p.draw,isDrawn=id===oldDraw;
+    const standing=p.hand.filter(x=>x!==oldDraw).sort((a,b)=>type(a)-type(b) || Number(red(a))-Number(red(b)) || a-b);
+    const cutIdx=isDrawn?standing.length:Math.max(0,standing.indexOf(id));
+    const cutRatio=isDrawn?1:(standing.length>1?cutIdx/(standing.length-1):0.45);
+    const keptDraw=(!isDrawn && oldDraw!==null && p.hand.includes(oldDraw))?oldDraw:null;
     p.hand.splice(p.hand.indexOf(id),1);
-    const d={id,ts:++r.ts,ri:!!declare,called:false,drawn:id===p.draw};
+    const d={id,ts:++r.ts,ri:!!declare,called:false,drawn:isDrawn,cutRatio,keptDraw};
     p.river.push(d);p.ban=[];p.draw=null;
     r.phase="response";r.pending={kind:"discard",source:i,id,declare};return true;
   }
@@ -693,7 +698,7 @@ const Game = (() => {
     }
     return out;
   }
-  const kindName=k=>({draw:"摸牌",tsumo:"自摸",ron:"榮和",nine:"九種九牌",ankan:"暗槓",kakan:"加槓",daiminkan:"大明槓",chi:"吃",pon:"碰",pass:"跳過",reach:"立直"})[k]||k;
+  const kindName=k=>({draw:"摸牌",tsumogiri:"摸切",tedashi:"手切",tsumo:"自摸",ron:"榮和",nine:"九種九牌",ankan:"暗槓",kakan:"加槓",daiminkan:"大明槓",chi:"吃",pon:"碰",pass:"跳過",reach:"立直"})[k]||k;
   function markCall(r){r.called=true;for(const p of r.ps)p.ippatsu=false;}
   function applyCall(r,i,a){
     const q=r.pending,p=r.ps[i],source=q.source,src=r.ps[source];
@@ -2495,11 +2500,12 @@ const StudioWin = (() => {
   function changed(event,origin){
     botWait=null;queuedReply=null;ownOptionsSkipped=false;
     if((event.kind==="discard" && event.i===0) || r.phase==="result")ronNotice=null;
-    if(event.kind==="discard" && !matchMedia("(prefers-reduced-motion: reduce)").matches){
-      discardMotion={order:r.ps[event.i].river.at(-1).ts,origin};
+    const lastRiver=event.kind==="discard"?r.ps[event.i].river.at(-1):null;
+    if(lastRiver && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+      discardMotion={order:lastRiver.ts,seat:event.i,drawn:lastRiver.drawn,cutRatio:lastRiver.cutRatio??(lastRiver.drawn?1:0.42),keptDraw:lastRiver.keptDraw??null,origin};
     }
     const flash=callAnnouncement(event);
-    characterCue=event.i>0 && r.phase!=="result"?{kind:flash?.kind??(event.rinshan?"draw":event.kind),i:event.i}:null;
+    characterCue=event.i>0 && r.phase!=="result"?{kind:flash?.kind??(event.rinshan?"draw":event.kind),i:event.i,drawn:lastRiver?.drawn,cutRatio:lastRiver?.cutRatio}:null;
     if (characterCue?.kind==="draw") {
       characterCue.drawSeconds = testMode ? 0.83 : Math.min(0.49,data.prefs.speed/1000);
     }
@@ -2918,8 +2924,9 @@ const StudioWin = (() => {
   const illustratedCharacters=["櫻","琥珀","知更鳥","西斯妮"];
   function characterPreviewMarkup(){
     const seat=Number($("#test-seat").value);
-    const live2dBtns=(seat===1 || seat===2)
-      ?'<button type="button" class="btn" data-character-motion="Discard" disabled>打牌</button>'+
+    const live2dBtns=(seat===1 || seat===2 || seat===3)
+      ?'<button type="button" class="btn" data-character-motion="DiscardDrawn" disabled>摸切</button>'+
+       '<button type="button" class="btn" data-character-motion="DiscardHand" disabled>手切</button>'+
        '<button type="button" class="btn" data-character-motion="Meld" disabled>吃碰槓</button>'+
        '<button type="button" class="btn" data-character-motion="Celebrate" disabled>慶祝</button>'
       :'';

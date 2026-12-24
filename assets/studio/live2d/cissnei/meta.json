@@ -29,15 +29,15 @@
   },
   "discardPose": {
     "handTip": [
-      0.9398,
-      0.4375
+      0.8519,
+      0.5
     ],
     "aspect": 0.75
   },
   "meldPose": {
     "handCenter": [
-      0.9051,
-      0.5729
+      0.7928,
+      0.5356
     ],
     "aspect": 0.75
   },
@@ -57,5 +57,6 @@
     "heightRatio": 0.955,
     "haloY": 2.0,
     "aspect": 0.75
-  }
+  },
+  "rightHandedSide": true
 }
