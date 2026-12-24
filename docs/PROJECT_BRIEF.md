@@ -95,9 +95,10 @@ docs/
 
 ## 5. 必須遵守嘅注意事項與紅線
 
-1. **Git 分支與檔案紅線**：
+1. **Git 分支、README 版本記錄與檔案紅線**：
    - **所有改動只在 `feat/live2d-characters` 進行，嚴禁直接改動 `main` 或本機未追蹤的 `start.bat`**。
-   - **完成階段後記得更新 `docs/LIVE2D_HANDOFF.md`（必要時同步更新本檔）並 `git push`**，方便公司與屋企電腦無縫接軌。
+   - **每次更新（每個功能或修正 commit）必須同步喺 `README.md` 嘅「版本記錄」表格頂部新增／更新對應版本說明**（同一個 commit 一併記錄程式變更與 `README.md` 版本記錄）。
+   - **完成階段後記得同步更新 `docs/LIVE2D_HANDOFF.md`（必要時更新本檔）並 `git push`**，方便公司與屋企電腦無縫接軌。
 2. **Windows 環境指令注意**：
    - 本機 `git` 未加入預設 PATH，需呼叫 GitHub Desktop 內置 git：`C:\Users\user\AppData\Local\GitHubDesktop\app-3.7.2\resources\app\git\cmd\git.exe`。
    - 執行 `git push` **必須**設定 `$env:GIT_TERMINAL_PROMPT="0"; $env:GCM_INTERACTIVE="never"`，避免背景 GCM 彈出無形登入窗無限卡死。
