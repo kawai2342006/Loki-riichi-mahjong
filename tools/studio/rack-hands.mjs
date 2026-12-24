@@ -16,6 +16,8 @@ function restWeight(key, time, duration, right) {
   switch (key) {
     case "Discard":
     case "Reach":
+      if (!right) return 1;
+      return 1; // Driven continuously via analytical 2-bone IK for distinct 摸切 (tsumogiri) vs 手切 (tedashi)!
     case "Meld":
       if (!right) return 1;
       return 1 - ease(time, 0, 0.22) * ease(duration - time, 0, 0.32);
@@ -64,12 +66,21 @@ export function rackHands(model, seat) {
     return { side, shoulder, elbow, wrist };
   });
   // Restore the mixer pose before advancing it. Three skips unmodified tracks.
-  const joints = arms.flatMap(arm => [arm.shoulder, arm.elbow, arm.wrist]);
+  const head = model.getObjectByName("Head");
+  const joints = arms.flatMap(arm => [arm.shoulder, arm.elbow, arm.wrist]).concat(head ? [head] : []);
   const saved = joints.map(j => j.quaternion.clone());
   let applied = false;
   let row, before;
+  let discardMode = { drawn: true, cutRatio: 1.0 };
   return {
     setRow(next) { row = next; },
+    setDiscard(next) {
+      const isDrawn = next?.drawn !== false;
+      discardMode = {
+        drawn: isDrawn,
+        cutRatio: isDrawn ? 1.0 : MathUtils.clamp(next?.cutRatio ?? 0.42, 0.0, 0.82)
+      };
+    },
     startGesture() { before = row; },
     restore() {
       if (!applied) return;
@@ -92,6 +103,62 @@ export function rackHands(model, seat) {
         const right = arm.side < 0;
         const weight = restWeight(key, time, duration, right);
         if (!weight) continue;
+        if (right && (key === "Discard" || key === "Reach")) {
+          // Two unmistakable 3D discard motions:
+          //   1) 摸切 (discardMode.drawn = true): pick straight up from outer right-hand drawn slot (activeRow.end) & push directly onto river!
+          //   2) 手切 (discardMode.drawn = false): sweep inward across rack to interior tile slot (cutX), pluck HIGH UP over standing tiles, then arc onto river!
+          const activeRow = before ?? row;
+          const restFlank = row.end + 0.53;
+          const behindRest = seat === 1 ? 1 : 0;
+          const restX = MathUtils.lerp(restFlank, 1.95, behindRest);
+          const restY = 0.247 + behindRest * 0.065;
+          const restZ = row.z + 0.63 + 0.61 * behindRest;
+          const p = MathUtils.clamp(time / Math.max(0.01, duration), 0, 1);
+
+          let tx, ty, tz, pitchAdd = 0, yawAdd = 0;
+          if (discardMode.drawn) {
+            // Mode 1: 摸切 — pick directly from outer drawn slot (activeRow.end) & flick forward
+            const pickX = activeRow.end + 0.04;
+            const releaseX = activeRow.end * 0.54;
+            const liftUp = ease(p, 0.0, 0.20);
+            const pushOut = ease(p, 0.16, 0.49);
+            const ret = ease(p, 0.56, 0.96);
+            const actX = MathUtils.lerp(pickX, releaseX, pushOut);
+            const actY = 0.30 + 0.86 * liftUp - 0.16 * ease(p, 0.36, 0.52);
+            const actZ = row.z + 0.18 - 1.72 * pushOut;
+            tx = MathUtils.lerp(MathUtils.lerp(restX, actX, liftUp), restX, ret);
+            ty = MathUtils.lerp(MathUtils.lerp(restY, actY, liftUp), restY, ret);
+            tz = MathUtils.lerp(MathUtils.lerp(restZ, actZ, liftUp), restZ, ret);
+            pitchAdd = 0.34 * pushOut * (1 - ret);
+          } else {
+            // Mode 2: 手切 — Beat 1: sweep inward across standing tiles to cutX & dip slightly to pinch; Beat 2: pluck HIGH UP over wall & arc forward
+            const innerEnd = activeRow.end - (activeRow.gap || 0.82);
+            const cutX = MathUtils.lerp(activeRow.start + 0.32, Math.max(activeRow.start + 0.5, innerEnd - 0.42), discardMode.cutRatio);
+            const releaseX = cutX * 0.35;
+            const reachIn = ease(p, 0.0, 0.22);
+            const pluckUp = ease(p, 0.18, 0.36) * (1 - ease(p, 0.42, 0.58));
+            const pushOut = ease(p, 0.24, 0.50);
+            const ret = ease(p, 0.58, 0.97);
+            const actX = MathUtils.lerp(cutX, releaseX, pushOut);
+            const actY = 0.32 + 0.66 * reachIn + 0.52 * pluckUp + 0.28 * pushOut - 0.20 * ease(p, 0.40, 0.54);
+            const actZ = row.z + 0.14 - 1.78 * pushOut;
+            tx = MathUtils.lerp(MathUtils.lerp(restX, actX, reachIn), restX, ret);
+            ty = MathUtils.lerp(MathUtils.lerp(restY, actY, reachIn), restY, ret);
+            tz = MathUtils.lerp(MathUtils.lerp(restZ, actZ, reachIn), restZ, ret);
+            pitchAdd = (0.38 * pushOut - 0.14 * pluckUp) * (1 - ret);
+            yawAdd = 0.18 * reachIn * (1 - pushOut) * (1 - ret);
+            if (head) {
+              const glance = ease(p, 0.02, 0.20) * (1 - ease(p, 0.38, 0.66));
+              head.rotateY(glance * MathUtils.clamp((activeRow.end - cutX) * 0.055, 0.08, 0.28));
+              head.rotateX(glance * 0.09);
+            }
+          }
+          const target = new Vector3(tx, ty, tz).applyAxisAngle(yAxis, direction);
+          const orientation = new Quaternion().setFromAxisAngle(yAxis, direction + Math.PI + arm.side * 0.13 + yawAdd);
+          orientation.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.486 + pitchAdd));
+          placeArm(arm, target, orientation, 1.0);
+          continue;
+        }
         const sweep = right ? open * pull : 0;
         const next = right ? row.end - (1 - open) * row.gap : row.start;
         const edge = lifting ? MathUtils.lerp(right ? before.end : before.start, next, follow) : next;

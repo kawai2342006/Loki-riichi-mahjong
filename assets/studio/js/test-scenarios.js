@@ -5,6 +5,8 @@ const StudioTestScenarios = (() => {
   const spare = [3,5,6,10,13,15,19,21,23,24,30];
   const presets = {
     draw: { hand: waiting },
+    tsumogiri: { hand: [...waiting, 15], drawnCut: true },
+    tedashi: { hand: [...waiting, 22], innerCut: 10 },
     chi: { hand: [1,2,...spare], discard: 0 },
     pon: { hand: [32,32,...spare], discard: 32 },
     daiminkan: { hand: [32,32,32,...spare.slice(0,10)], discard: 32 },
@@ -74,6 +76,16 @@ const StudioTestScenarios = (() => {
     if (kind==="draw") {
       Game.draw(r,actor,false);
       record({kind,i:actor,id:player.draw});
+    } else if (kind==="tsumogiri") {
+      const id=player.draw;
+      if (!Game.discard(r,actor,id,false)) throw Error("測試場景無法摸切");
+      record({kind:"discard",i:actor,id,reach:false});
+      record(Game.resolve(r,null,true,replies));
+    } else if (kind==="tedashi") {
+      const id=player.hand.find(t=>MJ.type(t)===preset.innerCut && t!==player.draw) ?? player.hand[5];
+      if (!Game.discard(r,actor,id,false)) throw Error("測試場景無法手切");
+      record({kind:"discard",i:actor,id,reach:false});
+      record(Game.resolve(r,null,true,replies));
     } else if (fromDiscard) {
       if (!Game.discard(r,previousSeat,cut)) throw Error("測試場景無法打出牌張");
       record({kind:"discard",i:previousSeat,id:cut});

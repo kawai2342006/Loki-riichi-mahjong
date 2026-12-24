@@ -100,13 +100,16 @@ export function createRobin(gltf, preview = false, seat = 2) {
     }
   }
   const seated = preview ? null : rackHands(model, seat);
+  const previewShoulderR = model.getObjectByName("ShoulderR");
+  const previewHead = model.getObjectByName("Head");
   const idle = mixer.clipAction(clips.get(preview ? "Idle" : "Seat"));
   const blink = mixer.clipAction(clips.get("Blink")).setLoop(LoopOnce, 1);
   let action = null,
     key = null,
     done = null,
     blinkDone = null,
-    delay = 0;
+    delay = 0,
+    discardDrawn = true;
   const finish = () => {
     action?.stop();
     const cb = done;
@@ -166,6 +169,21 @@ export function createRobin(gltf, preview = false, seat = 2) {
   function update(dt, reduced = false) {
     seated?.restore();
     stepMixer(dt, reduced);
+    if (preview && (key === "Discard" || key === "Reach") && action && previewShoulderR) {
+      const p = action.time / Math.max(0.01, action.getClip().duration);
+      const env = Math.sin(Math.min(1, p / 0.82) * Math.PI);
+      if (discardDrawn) {
+        // 摸切 preview: reach outward to her right-hand draw side & flick straight forward
+        previewShoulderR.rotateZ(-0.26 * env);
+      } else {
+        // 手切 preview: reach inward across chest, pluck higher upward, and glance toward hand
+        const pluck = Math.sin(Math.min(1, Math.max(0, (p - 0.04) / 0.48)) * Math.PI);
+        previewShoulderR.rotateZ(0.32 * env);
+        previewShoulderR.rotateX(-0.22 * pluck);
+        previewHead?.rotateY(0.18 * pluck);
+        previewHead?.rotateX(0.08 * pluck);
+      }
+    }
     seated?.apply(key, action?.time ?? 0, action?.getClip().duration ?? 1);
   }
   function resetPose() {
@@ -182,17 +200,26 @@ export function createRobin(gltf, preview = false, seat = 2) {
     resetPose,
     setRow: (row) => seated?.setRow(row),
     drawProgress: () => key === "Draw" ? action.time / action.getClip().duration : 1,
-    triggerCue(kind, _gestureMs, drawSeconds = 0.49) {
+    triggerCue(kind, _gestureMs, drawSeconds = 0.49, opts = null) {
       if (!cueClip[kind]) return;
+      if (kind === "discard" || kind === "reach") {
+        discardDrawn = opts?.drawn !== false;
+        seated?.setDiscard(opts);
+      }
       play(cueClip[kind], null, kind === "reveal" ? 0.36 : 0);
       if (kind === "draw") action.setDuration(drawSeconds);
+      if (kind === "discard" || kind === "reach") action.setDuration(discardDrawn ? 0.86 : 1.06);
     },
     triggerBlink(cb) {
       if (!action || cb) play("Blink", cb);
     },
-    triggerDiscard(reach, cb) {
+    triggerDiscard(reach, cb, opts = null) {
+      discardDrawn = opts?.drawn !== false;
+      seated?.setDiscard(opts);
       play(reach ? "Reach" : "Discard", cb);
+      if (action) action.setDuration(discardDrawn ? 0.86 : 1.06);
     },
+    discardHoldSeconds: () => (discardDrawn ? 0.42 : 0.52),
     triggerMeld(cb) {
       play("Meld", cb);
     },

@@ -253,6 +253,10 @@ const MoonStudio = (() => {
         const players = boardState(snapshot, call, winners, sortedHand, bonusCount);
         board.update({ players, discardCount: lastDiscard }, {
           discardOrder: motion?.order,
+          discardSeat: motion?.seat,
+          discardDrawn: motion?.drawn,
+          discardCutRatio: motion?.cutRatio,
+          discardKeptDraw: motion?.keptDraw,
           origin: motion?.origin,
           showHands,
           reveal,

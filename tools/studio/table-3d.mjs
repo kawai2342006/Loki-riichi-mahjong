@@ -388,6 +388,7 @@ export class MahjongBoard {
     this.frame = null;
     this.trip = null;
     this.flipping = [];
+    this.handTucks = [];
     this.meldSlides = [];
     this.meldSparks = [];
     this.prevMeldTileIds = [new Set(), new Set(), new Set(), new Set()];
@@ -801,18 +802,19 @@ export class MahjongBoard {
       new Vector3()
     );
   }
-  sendToRiver(tile, seat, origin, order = null) {
+  sendToRiver(tile, seat, origin, order = null, discardInfo = null) {
     const handTracked = seat ? this.cast.followsHand(seat) : false;
     if (handTracked) {
-      this.cast.ensureDiscard(seat);
+      this.cast.ensureDiscard(seat, discardInfo);
       const hand = this.cast.discardOrigin(seat);
       if (!hand) return;
       const start2 = tile.parent.worldToLocal(hand);
       const end = tile.position.clone();
       const scale = tile.scale.x;
+      const holdSec = this.cast.discardHoldSeconds(seat) || (discardInfo?.drawn === false ? 0.52 : 0.42);
       this.trip = {
         tile, order, start: start2, releaseStart: start2.clone(), end, scale, seat,
-        age: performance.now(), handTracked: true, holdSec: 0.44, flySec: 0.22
+        age: performance.now(), handTracked: true, holdSec, flySec: 0.22
       };
       tile.position.copy(start2);
       tile.userData.body.rotation.x = STANDING_TILT * 0.88;
@@ -848,21 +850,24 @@ export class MahjongBoard {
     this.sparkGroup.add(mesh);
     this.meldSparks.push({ mesh, material: mat, started: performance.now(), duration: 500 });
   }
-  update(game2, { discardOrder, origin, showHands, reveal, focused, characterCue, resetCast }) {
+  update(game2, { discardOrder, discardSeat, discardDrawn, discardCutRatio, discardKeptDraw, origin, showHands, reveal, focused, characterCue, resetCast }) {
     if (resetCast) {
       this.cast.reset();
       this.meldSlides = [];
+      this.handTucks = [];
       this.prevMeldTileIds = game2.players.map((p, s) => new Set(meldPositions(p.melds, s).tiles.map(t => t.tile)));
     }
     this.cast.cue(characterCue);
     this.drawnTiles = [];
-    // Preserve active hand-tracked discard & meld tile slides across intermediate UI refreshes
+    // Preserve active hand-tracked discard, rack tile tucking & meld tile slides across intermediate UI refreshes
     const prevTrip = !resetCast && this.trip?.handTracked ? this.trip : null;
     const prevSlides = !resetCast && this.meldSlides.length ? this.meldSlides : [];
+    const prevTucks = !resetCast && this.handTucks.length ? this.handTucks : [];
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.pieces.clear();
     this.trip = null;
     this.meldSlides = [];
+    this.handTucks = [];
     this.flipping = [];
     this.impactPoint = null;
     this.riverTiles = [];
@@ -894,13 +899,48 @@ export class MahjongBoard {
         y: 0.3, z: handZ - (winner ? 0.84 : 1.15)
       };
       if (seat !== 0 || winner) {
-        for (const location of rack) {
+        const isTedashi = !resetCast && !reducedMotion && !winner && seat > 0 && discardOrder != null && seat === discardSeat && discardDrawn === false && rack.length > 0;
+        const stepSpan = (seat === 1 || seat === 2) ? 0.606 : 0.67;
+        const cutIdx = isTedashi ? Math.round(Math.min(1, Math.max(0, discardCutRatio ?? 0.42)) * Math.max(0, rack.length - 1)) : -1;
+        const keptIdx = isTedashi && discardKeptDraw != null ? rack.findIndex(entry => entry.tile === discardKeptDraw) : -1;
+        const oldDrawnX = rack.length ? rack.at(-1).x + stepSpan + 0.22 : 3.9;
+
+        for (let rIdx = 0; rIdx < rack.length; rIdx++) {
+          const location = rack[rIdx];
           if (hit?.hand && location.tile === hit.id) continue;
           const bonus = faceVisible && player.bonusTiles.has(location.tile);
           const winning = winner && location.tile === player.winningTile;
           const placed = { ...location, bonus, z: handZ, standing: !faceVisible };
           const tile = this.piece(placed, faceVisible, winning);
           side.add(tile);
+          const prevTuck = prevTucks.find(t => t.seat === seat && t.tileId === location.tile);
+          if (prevTuck) {
+            this.handTucks.push({ ...prevTuck, tile, end: tile.position.clone() });
+          } else if (isTedashi) {
+            const endPos = tile.position.clone();
+            if (rIdx === keptIdx) {
+              // Kept newly-drawn tile visibly tucks from the outer right-hand draw gap into its sorted hand slot!
+              const startPos = new Vector3(oldDrawnX, endPos.y, endPos.z);
+              tile.position.copy(startPos);
+              this.handTucks.push({
+                seat, tileId: location.tile, tile, start: startPos, end: endPos,
+                started: now + 150, duration: 390, arcY: 0.24, arcZ: 0.18
+              });
+            } else if (keptIdx >= 0 && cutIdx !== keptIdx) {
+              // Neighboring standing tiles shift by 1 tile-width to close the plucked gap & open the insertion slot!
+              let shiftDir = 0;
+              if (cutIdx < keptIdx && rIdx >= cutIdx && rIdx < keptIdx) shiftDir = 1;
+              else if (keptIdx < cutIdx && rIdx > keptIdx && rIdx <= cutIdx) shiftDir = -1;
+              if (shiftDir !== 0) {
+                const startPos = new Vector3(endPos.x + shiftDir * stepSpan, endPos.y, endPos.z);
+                tile.position.copy(startPos);
+                this.handTucks.push({
+                  seat, tileId: location.tile, tile, start: startPos, end: endPos,
+                  started: now + 170, duration: 290, arcY: 0, arcZ: 0
+                });
+              }
+            }
+          }
           if (seat && !winner && location.tile === player.drawn) {
             this.drawnTiles.push({ seat, tile, base: tile.position.clone() });
           }
@@ -923,7 +963,12 @@ export class MahjongBoard {
         const tile = this.piece(location, true, glint);
         this.riverTiles.push({ location, tile, glint });
         side.add(tile);
-        if (location.order === discardOrder) this.sendToRiver(tile, seat, origin, location.order);
+        if (location.order === discardOrder) {
+          this.sendToRiver(tile, seat, origin, location.order, {
+            drawn: discardDrawn !== false,
+            cutRatio: discardCutRatio ?? 1
+          });
+        }
         else if (prevTrip && prevTrip.seat === seat && prevTrip.order === location.order) {
           this.trip = { ...prevTrip, tile, end: tile.position.clone(), scale: tile.scale.x };
         }
@@ -1112,9 +1157,28 @@ export class MahjongBoard {
           return true;
         });
       }
+      if (this.handTucks.length) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.handTucks = this.handTucks.filter(tuck => {
+          if (now < tuck.started) {
+            tuck.tile.position.copy(tuck.start);
+            return true;
+          }
+          const t = Math.min(1, (now - tuck.started) / tuck.duration);
+          const ease = 1 - (1 - t) ** 2.4;
+          tuck.tile.position.lerpVectors(tuck.start, tuck.end, ease);
+          if (tuck.arcY) tuck.tile.position.y = tuck.end.y + Math.sin(Math.PI * t) * tuck.arcY;
+          if (tuck.arcZ) tuck.tile.position.z = tuck.end.z + Math.sin(Math.PI * t) * tuck.arcZ;
+          if (t >= 1) {
+            tuck.tile.position.copy(tuck.end);
+            return false;
+          }
+          return true;
+        });
+      }
       const nextSheen = this.hasDora ? this.updateDoraSheen() : 0;
       this.renderer.render(this.scene, this.camera);
-      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || cast.animating || roomMoving) this.paint();
+      if (this.trip || this.flipping.length || this.meldSlides.length || this.meldSparks.length || this.handTucks.length || cast.animating || roomMoving) this.paint();
       else {
         const delay = Math.min(this.hasDora ? nextSheen : Infinity, cast.wake);
         if (Number.isFinite(delay)) this.sheenTimer = setTimeout(() => this.paint(), delay);

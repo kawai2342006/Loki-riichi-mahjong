@@ -214,7 +214,10 @@ export class ParlorCast {
       if (!actor) continue;
       if (actor.puppet) {
         if (actor.puppet.setRow) actor.last = now;
-        actor.puppet.triggerCue(event.kind, gesture.time * 1.35, event.drawSeconds);
+        actor.puppet.triggerCue(event.kind, gesture.time * 1.35, event.drawSeconds, {
+          drawn: event.drawn,
+          cutRatio: event.cutRatio
+        });
       } else {
         actor.cue = { gesture, started:now, kind:event.kind };
       }
@@ -230,13 +233,18 @@ export class ParlorCast {
     return actor?.puppet ? actor.puppet.discardProgress() : -1;
   }
 
-  ensureDiscard(seat) {
+  discardHoldSeconds(seat) {
+    const actor = this.actors.get(seat);
+    return actor?.puppet?.discardHoldSeconds ? actor.puppet.discardHoldSeconds() : 0.44;
+  }
+
+  ensureDiscard(seat, opts = null) {
     const actor = this.actors.get(seat);
     if (!actor?.puppet || this.animations.matches) return false;
     const prog = actor.puppet.discardProgress();
     // Start discard animation unless it was just triggered in this same frame/cue
     if (prog < 0 || prog > 0.12) {
-      actor.puppet.triggerDiscard(false);
+      actor.puppet.triggerDiscard(false, null, opts);
     }
     return true;
   }

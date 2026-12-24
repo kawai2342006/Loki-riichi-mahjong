@@ -124,15 +124,16 @@ async function openLive2DPreview(host, seat, onManualMotion) {
     } else if (name === "Celebrate") {
       onManualMotion("Celebrate", true);
       puppet.triggerCelebrate(2.8, () => onManualMotion("Celebrate", false));
-    } else if (name === "Discard") {
-      onManualMotion("Discard", true);
-      propThrow = { holdSec: 0.44, flySec: 0.24, releasePos: new Vector3() };
+    } else if (name === "Discard" || name === "DiscardDrawn" || name === "DiscardHand") {
+      const isDrawn = name !== "DiscardHand";
+      onManualMotion(name, true);
+      propThrow = { holdSec: isDrawn ? 0.42 : 0.52, flySec: 0.24, releasePos: new Vector3() };
       propTile.node.visible = true;
       puppet.triggerDiscard(false, () => {
         propTile.node.visible = false;
         propThrow = null;
-        onManualMotion("Discard", false);
-      });
+        onManualMotion(name, false);
+      }, { drawn: isDrawn, cutRatio: isDrawn ? 1.0 : 0.35 });
     }
   }
 
