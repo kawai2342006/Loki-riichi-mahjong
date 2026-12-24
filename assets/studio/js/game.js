@@ -564,7 +564,7 @@ const Coach = (() => {
 
 const Game = (() => {
   "use strict";
-  const {type,key,seat,counts,shanten,waits,ron,scoring,context,round100,outside}=MJ;
+  const {type,red,key,seat,counts,shanten,waits,ron,scoring,context,round100,outside}=MJ;
   const clone=o=>JSON.parse(JSON.stringify(o));
   function randomBelow(max){
     const crypto=globalThis.crypto;

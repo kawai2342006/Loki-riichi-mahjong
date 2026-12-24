@@ -81,7 +81,7 @@ npm.cmd run demo:robin -- ../../../Riichi-Duet.html
 6. **上家（Seat 3 · 西斯妮 / Cissnei `20261224-real-v2` — 100%《FF7 Rebirth》真人級寫實 CG 風＋前景右手越牌出牌／右手拉副露＋自然立直神情＋兩段式企地連跳）**：
    - 嚴格參照用戶提供嘅 IG `rekka_shuriken` 15 張原圖（`#00` 黑色絲緞蕾絲立領掛脖旗袍晚禮服＋金髮簪珍珠耳環、`#04` 近鏡五官膚質），全面重製為 **《FF7 Rebirth》次世代真人級 3D CG 寫實風格**（`assets/studio/live2d/cissnei/`）。
    - **修正為真實右撇子麻雀手姿（前景右手拉副露 & 前景右手高越企牌出牌，左臂安放膝上）**：
-     - 重新渲染並亞像素對齊（`< 0.06px`）`pose-meld.webp` 與 `pose-discard.webp`：遠端左臂自然放喺大腿，改由**近鏡前景右手（掌心向下、清楚露出右手手背）**橫越胸前（`handTip = [0.8519, 0.5000]`，未抬升前世界高度已達 `Y = +1.084` 高於企牌頂 `+0.880`），吃／碰／槓時拉向佢自己右手邊（左下近鏡副露角 `+Z`），出牌時手掌與所持 3D 麻雀牌全程高於企牌頂（摸切 `Y = +1.50`、手切抽牌 `Y = +2.03`），徹底消除舊版左臂過低穿過企牌問題。
+     - 重新渲染並亞像素對齊（`< 0.04px`）**3 張獨立前景右手動作圖**：`pose-discard.webp`（摸切：前景右手平伸推出剛入章牌，`handTip = [0.8750, 0.5365]`）、`pose-discard-hand.webp`（手切：前景右手高抬由上捏抽手牌內牌，`handTip = [0.8356, 0.6424]`，`hasDiscardHandPose: true`）與 `pose-meld.webp`（吃／碰／槓：前景右手手背向上拉向左下近鏡副露角，修正 `live2dMeldVertex` 保持前臂 100% 自然等長越過桌邊、徹底消除手腕反向壓縮問題），出牌時全程高於企牌頂 `+0.880` 零穿模。
      - 更新 `face-call.webp` 為冷靜銳利眼神＋自然粉潤微抿自信淺笑（零深色張口黑影），令立直（`Reach`）與鳴牌神情自然逼真。
    - **兩段式 1:1 雙腳企地連跳慶祝**：`pose-celebrate-stand.webp` + `pose-celebrate.webp`（`hasCelebrateStand: true`、`heightRatio: 0.955`、`celebScale: 1.36`），高跟鞋底精準平貼地板 `Y = -4.104` 連跳三下。
 7. **全角色雙打牌系統（「剛入章／摸切 `tsumogiri`」vs「手牌內／手切 `tedashi`」＋3D 理牌入章動畫）**：

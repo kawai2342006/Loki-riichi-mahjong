@@ -63,8 +63,9 @@ export const live2dCast = {
   3: {
     id: "cissnei",
     basePath: "./assets/studio/live2d/cissnei/",
-    version: "20261224-real-v2",
+    version: "20261224-real-v3",
     hasPoseSprites: true,
+    hasDiscardHandPose: true,
     hasWavePose: true,
     hasCelebrateStand: true,
     hasArmLayers: false,
@@ -350,12 +351,11 @@ const live2dMeldVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: right arm crossing to viewer-right u>0.58)
+    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: right arm crossing to viewer-right u>0.56)
     float sideU = mix(uv.x, 1.0 - uv.x, step(uSideDir, 0.0));
-    float sideArmSpan = uSideDir < 0.0 ? 0.42 : 0.35;
-    float armMaskSide = (1.0 - smoothstep(sideArmSpan - 0.11, sideArmSpan, sideU))
-                      * smoothstep(0.22, 0.32, uv.y)
-                      * (1.0 - smoothstep(0.64, 0.72, uv.y));
+    float armMaskSide = uSideDir < 0.0
+      ? smoothstep(0.54, 0.64, uv.x) * smoothstep(0.41, 0.46, uv.y) * (1.0 - smoothstep(0.62, 0.69, uv.y))
+      : (1.0 - smoothstep(0.24, 0.35, sideU)) * smoothstep(0.22, 0.32, uv.y) * (1.0 - smoothstep(0.64, 0.72, uv.y));
     float handTipMaskSide = (1.0 - smoothstep(0.14, 0.28, sideU)) * armMaskSide;
 
     // Seat 2 (Tsukiyo): surgical arm-only mask (excludes obi/bodice u>=0.36 & white skirt v<=0.32!)
@@ -372,10 +372,22 @@ const live2dMeldVertex = /* glsl */ `
     float sweepYFront = (0.036 * armMaskFront + 0.018 * handTipMaskFront - abs(uSweep) * 0.012 * handTipMaskFront) * uSize.y;
     float sweepZFront = (0.42 + max(0.0, uSweep) * 0.78) * armMaskFront + (0.36 + max(0.0, uSweep) * 0.42) * handTipMaskFront;
 
-    // Side seats: pull table-side arm cleanly back toward her meld rail & meld corner!
-    float sweepXSide = uSideDir * uSweep * (0.092 * armMaskSide + 0.068 * handTipMaskSide) * uSize.x;
-    float sweepYSide = (0.022 * armMaskSide + max(0.0, uSweep) * 0.044 * handTipMaskSide) * uSize.y;
-    float sweepZSide = (0.16 - max(0.0, uSweep) * 0.62 * uSideDir) * armMaskSide;
+    // Side seats:
+    //   - Seat 1 (Kohaku, uSideDir > 0): pull left-side sleeve cleanly toward her top-right meld corner
+    //   - Seat 3 (Cissnei, uSideDir < 0): keep bare right forearm 100% FULL NATURAL LENGTH (zero -X wrist crush!),
+    //     extending gently over the felt during gather (uSweep < 0) and sweeping forward in 3D depth (+Z toward her
+    //     foreground bottom-left meld corner!) with a natural palm-down hook during pull (uSweep > 0)!
+    float gatherPhase = max(0.0, -uSweep);
+    float pullPhase = max(0.0, uSweep);
+    float sweepXSide = uSideDir > 0.0
+      ? uSideDir * uSweep * (0.092 * armMaskSide + 0.068 * handTipMaskSide) * uSize.x
+      : (gatherPhase * 0.048 - pullPhase * 0.014) * (0.65 * armMaskSide + 0.35 * handTipMaskSide) * uSize.x;
+    float sweepYSide = uSideDir > 0.0
+      ? (0.022 * armMaskSide + pullPhase * 0.044 * handTipMaskSide) * uSize.y
+      : (0.026 * armMaskSide + gatherPhase * 0.018 * handTipMaskSide - pullPhase * 0.018 * handTipMaskSide) * uSize.y;
+    float sweepZSide = uSideDir > 0.0
+      ? (0.16 - pullPhase * 0.62) * armMaskSide
+      : (0.34 + gatherPhase * 0.24 + pullPhase * 0.68) * armMaskSide;
 
     p.x += mix(sweepXFront, sweepXSide, uSideSeat);
     p.y += mix(sweepYFront, sweepYSide, uSideSeat);
@@ -841,6 +853,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const meta = await metaRes.json();
 
   const hasPoses = cfg.hasPoseSprites !== false && meta.hasPoseSprites !== false;
+  const hasDiscardHandPose = Boolean(hasPoses && cfg.hasDiscardHandPose && meta.hasDiscardHandPose);
   const hasWavePose = Boolean(cfg.hasWavePose && meta.hasWavePose);
   const hasCelebrateStand = Boolean(cfg.hasCelebrateStand && meta.hasCelebrateStand);
   const hasArmLayers = cfg.hasArmLayers !== false && Boolean(meta.armR && meta.armL);
@@ -864,13 +877,16 @@ export async function createLive2DPuppet(seat, options = {}) {
         loadTexture(loader, cfg.basePath + "pose-celebrate.webp" + query)
       ]
     : [];
+  const discardHandLoads = hasDiscardHandPose
+    ? [loadTexture(loader, cfg.basePath + "pose-discard-hand.webp" + query)]
+    : [];
   const waveLoads = hasWavePose
     ? [loadTexture(loader, cfg.basePath + "pose-wave.webp" + query)]
     : [];
   const standLoads = hasCelebrateStand
     ? [loadTexture(loader, cfg.basePath + "pose-celebrate-stand.webp" + query)]
     : [];
-  const loaded = await Promise.all([...baseLoads, ...armLoads, ...poseLoads, ...waveLoads, ...standLoads]);
+  const loaded = await Promise.all([...baseLoads, ...armLoads, ...poseLoads, ...discardHandLoads, ...waveLoads, ...standLoads]);
   let cursor = 0;
   const baseMap = loaded[cursor++];
   const blinkMap = loaded[cursor++];
@@ -881,6 +897,7 @@ export async function createLive2DPuppet(seat, options = {}) {
   const discardMap = hasPoses ? loaded[cursor++] : null;
   const meldMap = hasPoses ? loaded[cursor++] : null;
   const celebrateMap = hasPoses ? loaded[cursor++] : null;
+  const discardHandMap = hasDiscardHandPose ? loaded[cursor++] : null;
   const waveMap = hasWavePose ? loaded[cursor++] : null;
   const celebrateStandMap = hasCelebrateStand ? loaded[cursor++] : null;
 
@@ -944,6 +961,8 @@ export async function createLive2DPuppet(seat, options = {}) {
 
   // 2. Optional Dedicated Pose Meshes (when character provides studio-drawn pose sprites)
   const handTip = meta.discardPose?.handTip ?? meta.armR?.handTip ?? [0.252, 0.284];
+  const discardHandTip = meta.discardHandPose?.handTip ?? handTip;
+  let activeHandTip = handTip;
   let discardGeometry = null, discardMaterial = null, discardMesh = null;
   let meldGeometry = null, meldMaterial = null, meldMesh = null;
   let waveGeometry = null, waveMaterial = null, waveMesh = null;
@@ -1267,6 +1286,12 @@ export async function createLive2DPuppet(seat, options = {}) {
     state.discardDrawn = isDrawn;
     state.discardCutRatio = isDrawn ? 1.0 : MathUtils.clamp(opts?.cutRatio ?? 0.42, 0.0, 0.85);
     state.discardDuration = isDrawn ? 0.86 : 1.06;
+    if (discardMaterial) {
+      const useHandSprite = !isDrawn && Boolean(discardHandMap);
+      activeHandTip = useHandSprite ? discardHandTip : handTip;
+      discardMaterial.uniforms.uBaseMap.value = useHandSprite ? discardHandMap : discardMap;
+      discardMaterial.uniforms.uHandTip.value.set(activeHandTip[0], activeHandTip[1]);
+    }
     state.onDiscardDone = onDone ?? null;
   }
 
@@ -1415,7 +1440,8 @@ export async function createLive2DPuppet(seat, options = {}) {
         discardStand = MathUtils.smoothstep(d, 0.0, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.74, dur));
         discardAlpha = MathUtils.smoothstep(d, 0.03, 0.13) * (1.0 - MathUtils.smoothstep(d, 0.78, dur - 0.05));
         discardInspect = MathUtils.smoothstep(d, 0.02, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.34, 0.58));
-        discardPluck = MathUtils.smoothstep(d, 0.06, 0.25) * (1.0 - MathUtils.smoothstep(d, 0.38, 0.60));
+        const pluckScale = (!state.discardDrawn && discardHandMap) ? 0.36 : 1.0;
+        discardPluck = pluckScale * MathUtils.smoothstep(d, 0.06, 0.25) * (1.0 - MathUtils.smoothstep(d, 0.38, 0.60));
         discardPush = MathUtils.smoothstep(d, 0.22, 0.50) * (1.0 - MathUtils.smoothstep(d, 0.60, 0.88));
         discardDrop = MathUtils.smoothstep(d, 0.36, 0.54) * (1.0 - MathUtils.smoothstep(d, 0.62, 0.84));
         discardNod = discardInspect * 0.26 + discardStand * 0.14 + discardPush * 0.30;
@@ -1694,13 +1720,18 @@ export async function createLive2DPuppet(seat, options = {}) {
         ? drawnSlotZ * discardStand * (1.0 - 0.32 * discardPush)
         : innerSlotZ * discardInspect - dir * discardPush * 0.22;
 
-      // Side-Seat Meld (吃/碰/槓): gather near center then pull decisively back toward her meld rail
-      // AND sweep smoothly into her own meld corner (Seat 1: top-right -Z; Seat 3: bottom-left +Z)!
-      const mLiftY = meldStand * 0.30;
+      // Side-Seat Meld (吃/碰/槓): reach OVER the standing wall onto the felt (+X for Seat 3, -X for Seat 1)
+      // to gather the tiles, then keep her hand OVER her meld rail on the felt while pulling decisively along Z
+      // into her own right-hand meld corner (Seat 1: top-right -Z; Seat 3: foreground bottom-left +Z)!
+      const mLiftY = meldStand * (isRightSeat ? 0.30 : 0.38);
       const mPullPos = Math.max(0, meldSweep);
       const mGather = Math.max(0, -meldSweep);
-      const mWorldX = dir * (-mGather * 0.55 + mPullPos * 0.44);
-      const mWorldZ = dir * (mGather * 0.42 - mPullPos * 1.25);
+      const mWorldX = isRightSeat
+        ? dir * (-mGather * 0.55 + mPullPos * 0.32)
+        : (mGather * 0.58 + mPullPos * 0.36 + meldStand * 0.14);
+      const mWorldZ = isRightSeat
+        ? dir * (mGather * 0.42 - mPullPos * 1.25)
+        : (-mGather * 0.32 + mPullPos * 1.38);
 
       // Side-Seat Celebration jump: step into the open side floor space (where chair slid back)
       // and hop joyfully on the spot, completely outside the table & revealed tiles!
@@ -1858,8 +1889,8 @@ export async function createLive2DPuppet(seat, options = {}) {
       const uPush = ud.uPush.value;
       const uDrop = ud.uDrop.value;
       const uPluck = ud.uPluck.value;
-      let px = (handTip[0] - 0.5) * width;
-      let py = (handTip[1] - 0.5) * height;
+      let px = (activeHandTip[0] - 0.5) * width;
+      let py = (activeHandTip[1] - 0.5) * height;
       if (isSideSeat) {
         const liftYSide = (0.024 + 0.014) * height + (0.022 + 0.030) * height * uPluck;
         const dropYSide = -0.014 * height * uDrop;
@@ -1936,6 +1967,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     armRMap?.dispose();
     armLMap?.dispose();
     discardMap?.dispose();
+    discardHandMap?.dispose();
     meldMap?.dispose();
     waveMap?.dispose();
     celebrateMap?.dispose();
