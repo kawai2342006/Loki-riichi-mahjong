@@ -1,6 +1,6 @@
 # Loki Riichi Mahjong — 專案前摘提要（新對話快速接軌指南）
 
-> **最後更新**：2026-12-14  
+> **最後更新**：2026-12-24  
 > **目前開發分支**：`feat/live2d-characters`（**嚴禁直接修改 `main` 或本機未追蹤的 `start.bat`**）  
 > **偏好溝通用語**：廣東話／繁體中文（簡潔、友善）  
 > **詳細細節交接檔**：如要睇每位角色參數與歷史調試細節，請同步閱讀 `docs/LIVE2D_HANDOFF.md`
@@ -63,7 +63,7 @@ assets/
     live2d/
       kohaku/                      Seat 1 下家・琥珀（45° 左向、全套手繪＋雙腳企地起跳 v8c）
       tsukiyo/                     Seat 2 對家・知更鳥（正面、純右手越牌出牌＋1:1 兩段起跳 v8c）
-      cissnei/                     Seat 3 上家・西斯妮（FF7 Cissnei 萌系、45° 右向全套手繪 v1b）
+      cissnei/                     Seat 3 上家・西斯妮（FF7 Rebirth 真人寫實 CG 黑色蕾絲旗袍版、45° 右向全套＋兩段企地起跳 20261224-real-v1）
     mortal/                        Mortal-S42 v4 模型分件、Worker、ONNX Runtime WASM
 tools/studio/                      【3D 原始碼，改完必須 build】
   table-3d.mjs                     Three.js 牌桌、2× 超採樣瓷白牌面、和風背紋、鏡頭、名牌錨點
@@ -84,12 +84,11 @@ docs/
 - **三位電腦對手全員升級為 2.5D Live2D**（風格統一、頭身比例 1:1 對齊、零穿模）：
   - **Seat 1 下家・琥珀（v8c）**：45° 左向坐姿、`uTableClip` 桌面覆蓋裙襬、自然伸直右手越牌打牌、副露向右拉、開牌滑開座椅＋雙腳企地連貫兩段式起跳（用戶已確認滿意）。
   - **Seat 2 對家・知更鳥（v8c）**：手術級純右手遮罩出牌／副露零穿模（腰帶與白裙永留企牌後方）、1:1 一致體型＋兩段式手繪站姿起跳、名牌避開雙臂。
-  - **Seat 3 上家・西斯妮（v1b）**：以 FF7 Rebirth Cissnei 為靈感嘅二次元萌系版；45° 右向鏡像坐姿、`uSideDir` 左右側位鏡像著色器、伸直手越牌打牌、左下副露掃拉、1:1 左側空地開椅連跳（已避開左上寶牌盒）及全新 2D 頭像／切入立繪。
+  - **Seat 3 上家・西斯妮（`20261224-real-v1`）**：參照 IG `rekka_shuriken` 原圖重製為 100%《FF7 Rebirth》真人級寫實 CG 黑色絲緞蕾絲掛脖旗袍＋金髮簪珍珠耳環造型；45° 右向望牌桌中央坐姿、全套 9 幀（含新增 `pose-celebrate-stand.webp` 啟用 `hasCelebrateStand: true` 1:1 兩段式企地連跳慶祝）及同步更新寫實 CG 2D 頭像／切入立繪。
 
 ### 後續修改方向（Next Steps）
-1. **確認上家・西斯妮實戰手感**：如用戶對造型、名牌名稱（「西斯妮」）或動作幅度有微調要求，按需調整 `live2dCast[3]` 參數。
-2. **補齊西斯妮兩段式起跳預備幀（選配）**：此前生成 `assets/studio/live2d/cissnei/pose-celebrate-stand.webp` 時遇上圖片模型配額上限；日後配額可用時，只需順序補繪該 1 張全身雙腳平貼地面站姿幀、寫入 `cissnei/meta.json` 並設 `hasCelebrateStand: true`，即可升級為同琥珀／知更鳥一致嘅兩段式「企定 → 微屈膝 → 凌空 `\o/` → 落地」連跳。
-3. **最終審視並合併**：待用戶確認整體滿意後，再決定將 `feat/live2d-characters` merge 回 `main` 並部署至 GitHub Pages。
+1. **確認上家・西斯妮寫實 CG 版實機手感**：如用戶對造型、比例或動作幅度有微調要求，按需調整 `live2dCast[3]` 參數。
+2. **最終審視並合併**：待用戶確認整體滿意後，再決定將 `feat/live2d-characters` merge 回 `main` 並部署至 GitHub Pages。
 
 ---
 
