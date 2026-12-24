@@ -63,24 +63,25 @@ export const live2dCast = {
   3: {
     id: "cissnei",
     basePath: "./assets/studio/live2d/cissnei/",
-    version: "20261212-v1",
+    version: "20261224-real-v1",
     hasPoseSprites: true,
     hasWavePose: true,
-    hasCelebrateStand: false,
+    hasCelebrateStand: true,
     hasArmLayers: false,
     hairStyle: "flowing",
     // Left-side seat (exact mirror of Seat 1 Kohaku): seated cleanly behind her left standing wall,
     // gazing 45° right across the mahjong table center, with exact 3D table-top cover occlusion!
-    tableHeight: 7.20,
-    shoulderWorldY: 1.90,
+    tableHeight: 7.35,
+    shoulderWorldY: 1.92,
     seatXOffset: -0.34,
     seatZOffset: -1.30,
     tableYaw: 0.44,
-    // 1:1 seated-scale celebration in the open left-side floor space (chair slides back out of the way,
-    // positioned slightly lower-front so raised \o/ hands stay cleanly below the top-left Dora HUD!)
-    celebScale: 1.38,
-    celebCenterY: 3.18,
-    celebJumpY: 0.78,
+    // Two-stage 1:1 grounded celebration in the open left-side floor space (chair slides back out of the way,
+    // both black stiletto heels planted on floor -> crouch -> \o/ jump -> land x3 cleanly below top-left Dora HUD!)
+    celebScale: 1.36,
+    celebStandCenterY: 2.87,
+    celebCenterY: 3.30,
+    celebJumpY: 0.76,
     celebWorldX: -1.55,
     celebWorldZ: -0.35,
     celebYawDelta: -0.54,
@@ -294,9 +295,13 @@ const live2dDiscardVertex = /* glsl */ `
     pos.xy = p;
     vec4 wp = modelMatrix * vec4(pos, 1.0);
     vWorldPos = wp.xyz;
-    // Allow ONLY her raised straight outstretched hand & upper forearm (v >= 0.39) to pass cleanly OVER
-    // the table rim & standing wall, while her lower hanging sleeve & skirt stay cleanly covered by the table!
-    float upperArmBand = mix(1.0, smoothstep(0.37, 0.43, uv.y), uSideSeat);
+    // Allow ONLY her raised straight outstretched hand & forearm to pass cleanly OVER
+    // the table rim & standing wall, while her lower hanging sleeve (Kohaku) & skirt stay cleanly covered!
+    float upperArmBand = uSideSeat < 0.5
+      ? 1.0
+      : (uSideDir > 0.0
+          ? smoothstep(0.37, 0.43, uv.y)
+          : smoothstep(0.32, 0.37, uv.y) * smoothstep(0.63, 0.68, uv.x));
     vArmOverTable = smoothstep(0.06, 0.34, max(handMask, tipMask)) * upperArmBand;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
