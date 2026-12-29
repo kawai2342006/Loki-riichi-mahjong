@@ -808,18 +808,21 @@ export class MahjongBoard {
       this.cast.ensureDiscard(seat, discardInfo);
       const hand = this.cast.discardOrigin(seat);
       if (!hand) return;
-      const start2 = tile.parent.worldToLocal(hand);
+      const tipLocal = tile.parent.worldToLocal(hand);
+      const rackOrigin = discardInfo?.rackOrigin ? discardInfo.rackOrigin.clone() : tipLocal.clone();
       const end = tile.position.clone();
       const scale = tile.scale.x;
-      const holdSec = this.cast.discardHoldSeconds(seat) || (discardInfo?.drawn === false ? 0.52 : 0.42);
+      const isTedashi = discardInfo?.drawn === false;
+      const holdSec = this.cast.discardHoldSeconds(seat) || (isTedashi ? 0.48 : 0.38);
       this.trip = {
-        tile, order, start: start2, releaseStart: start2.clone(), end, scale, seat,
-        age: performance.now(), handTracked: true, holdSec, flySec: 0.22
+        tile, order, start: rackOrigin, rackOrigin, releaseStart: tipLocal.clone(), end, scale, seat,
+        age: performance.now(), handTracked: true, isTedashi, pickupSec: 0.15, holdSec, flySec: 0.20
       };
-      tile.position.copy(start2);
-      tile.userData.body.rotation.x = STANDING_TILT * 0.88;
-      tile.userData.body.rotation.z = 0.22;
-      tile.scale.setScalar(scale * 1.24);
+      // Start at its real standing-hand slot (zero mid-air teleportation on frame 1!)
+      tile.position.copy(rackOrigin);
+      tile.userData.body.rotation.x = STANDING_TILT;
+      tile.userData.body.rotation.z = 0;
+      tile.scale.setScalar(scale);
       return;
     }
     const hand = seat ? this.cast.discardOrigin(seat) : null;
@@ -898,12 +901,19 @@ export class MahjongBoard {
         x: rack.length ? (rack[0].x + rack.at(-1).x) / 2 : 0,
         y: 0.3, z: handZ - (winner ? 0.84 : 1.15)
       };
+      const stepSpan = (seat === 1 || seat === 2) ? 0.606 : 0.67;
+      const rackScale = (seat === 1 || seat === 2) ? 0.878 : 0.96;
+      const rackTileY = FELT_HEIGHT + TILE_LENGTH * rackScale / 2 + 0.012;
+      const oldDrawnX = rack.length ? rack.at(-1).x + stepSpan + 0.22 : 3.9;
+      const estCutIdx = rack.length ? Math.round(Math.min(1, Math.max(0, discardCutRatio ?? 0.42)) * Math.max(0, rack.length - 1)) : 0;
+      const discardRackOrigin = seat > 0
+        ? new Vector3(discardDrawn === false ? (rack[estCutIdx]?.x ?? 0) : oldDrawnX, rackTileY, handZ)
+        : null;
+
       if (seat !== 0 || winner) {
         const isTedashi = !resetCast && !reducedMotion && !winner && seat > 0 && discardOrder != null && seat === discardSeat && discardDrawn === false && rack.length > 0;
-        const stepSpan = (seat === 1 || seat === 2) ? 0.606 : 0.67;
-        const cutIdx = isTedashi ? Math.round(Math.min(1, Math.max(0, discardCutRatio ?? 0.42)) * Math.max(0, rack.length - 1)) : -1;
+        const cutIdx = isTedashi ? estCutIdx : -1;
         const keptIdx = isTedashi && discardKeptDraw != null ? rack.findIndex(entry => entry.tile === discardKeptDraw) : -1;
-        const oldDrawnX = rack.length ? rack.at(-1).x + stepSpan + 0.22 : 3.9;
 
         for (let rIdx = 0; rIdx < rack.length; rIdx++) {
           const location = rack[rIdx];
@@ -966,7 +976,8 @@ export class MahjongBoard {
         if (location.order === discardOrder) {
           this.sendToRiver(tile, seat, origin, location.order, {
             drawn: discardDrawn !== false,
-            cutRatio: discardCutRatio ?? 1
+            cutRatio: discardCutRatio ?? 1,
+            rackOrigin: discardRackOrigin
           });
         }
         else if (prevTrip && prevTrip.seat === seat && prevTrip.order === location.order) {
@@ -1069,31 +1080,39 @@ export class MahjongBoard {
         this.renderer.shadowMap.needsUpdate = true;
         const { tile, start: start2, end, scale, seat, age, handTracked, holdSec, flySec } = this.trip;
         if (handTracked) {
-          // Lock tile phase directly to puppet's own arm clock so hand & tile NEVER desync!
+          // 3-Stage Natural Discard: (1) Lift tile UP off its actual standing-hand slot into her fingertips ->
+          // (2) Guide tile over the standing wall with her wrist -> (3) Crisp downward wrist tap onto river!
           const d = this.cast.discardProgress(seat);
+          const pickupSec = this.trip.pickupSec ?? 0.15;
           if (d >= 0 && d < holdSec) {
-            // Stage 1: Tile stays pinched directly to her raised moving fingertips!
             const handWorld = this.cast.discardOrigin(seat);
-            if (handWorld && tile.parent) {
-              const localTip = tile.parent.worldToLocal(handWorld);
+            const localTip = (handWorld && tile.parent) ? tile.parent.worldToLocal(handWorld) : this.trip.releaseStart;
+            if (d < pickupSec && this.trip.rackOrigin) {
+              const p1 = Math.max(0, d / pickupSec);
+              const e1 = p1 * p1 * (3 - 2 * p1);
+              tile.position.lerpVectors(this.trip.rackOrigin, localTip, e1);
+              // Extra vertical pluck clearance when pulling a tile out from inside the standing hand (手切)
+              tile.position.y += Math.sin(Math.PI * p1) * (this.trip.isTedashi ? 0.24 : 0.10);
+              tile.userData.body.rotation.x = STANDING_TILT * (1.0 - 0.18 * e1);
+              tile.userData.body.rotation.z = 0.10 * e1;
+              tile.scale.setScalar(scale * (1.0 + 0.08 * e1));
+            } else {
               tile.position.copy(localTip);
-              this.trip.releaseStart.copy(localTip);
+              const hp = (d - pickupSec) / Math.max(0.05, holdSec - pickupSec);
+              tile.userData.body.rotation.x = STANDING_TILT * (0.82 - 0.46 * hp);
+              tile.userData.body.rotation.z = 0.10 * (1 - 0.7 * hp);
+              tile.scale.setScalar(scale * 1.08);
             }
-            const hp = d / holdSec;
-            // Smoothly tilt tile forward as her extended arm reaches toward the table surface!
-            const reachTilt = Math.max(0, (hp - 0.32) / 0.68);
-            tile.userData.body.rotation.x = STANDING_TILT * (0.90 - 0.42 * reachTilt);
-            tile.userData.body.rotation.z = 0.22 * (1 - 0.65 * reachTilt);
-            tile.scale.setScalar(scale * (1.22 + 0.06 * hp));
+            this.trip.releaseStart.copy(tile.position);
           } else if (d >= holdSec && d < holdSec + flySec) {
-            // Stage 2: Crisp wrist snap drops tile cleanly from her extended hand onto the river!
+            // Stage 3: Smooth wrist-flick placement onto the river felt!
             const t2 = Math.min(1, (d - holdSec) / flySec);
             const ease = 1 - (1 - t2) ** 2.3;
             tile.position.lerpVectors(this.trip.releaseStart, end, ease);
-            tile.position.y += Math.sin(Math.PI * t2) * 0.32;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.48 * (1 - ease);
-            tile.userData.body.rotation.z = 0.08 * (1 - ease);
-            tile.scale.setScalar(scale * (1.28 - 0.28 * ease));
+            tile.position.y += Math.sin(Math.PI * t2) * 0.18;
+            tile.userData.body.rotation.x = STANDING_TILT * 0.36 * (1 - ease);
+            tile.userData.body.rotation.z = 0.03 * (1 - ease);
+            tile.scale.setScalar(scale * (1.08 - 0.08 * ease));
           } else {
             tile.position.copy(end);
             tile.userData.body.rotation.x = 0;
