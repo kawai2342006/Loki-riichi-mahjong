@@ -63,9 +63,9 @@ export const live2dCast = {
   3: {
     id: "cissnei",
     basePath: "./assets/studio/live2d/cissnei/",
-    version: "20261224-real-v3",
+    version: "20261229-real-v4",
     hasPoseSprites: true,
-    hasDiscardHandPose: true,
+    hasDiscardHandPose: false,
     hasWavePose: true,
     hasCelebrateStand: true,
     hasArmLayers: false,
@@ -229,11 +229,20 @@ const live2dDiscardVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Side seats (Seat 1 Kohaku: uSideDir=+1; Seat 3 Cissnei: uSideDir=-1): calibrated ellipse centered on uHandTip
+    // Side seats:
+    //   - Seat 1 (Kohaku, uSideDir=+1): calibrated ellipse on viewer-left sleeve/hand
+    //   - Seat 3 (Cissnei, uSideDir=-1): SURGICAL outer-wrist mask strictly to the right of her bodice (u>=0.635)
+    //     and below her chin/far-shoulder (v<=0.635) so chin, far bare shoulder & black satin bust have 0.000 distortion!
     vec2 dHandSide = (uv - (uHandTip + vec2(0.085 * uSideDir, 0.015))) / vec2(0.215, 0.165);
-    float handMaskSide = 1.0 - smoothstep(0.55, 1.15, length(dHandSide));
+    float kohakuHandMask = 1.0 - smoothstep(0.55, 1.15, length(dHandSide));
     vec2 dTipSide = (uv - uHandTip) / vec2(0.145, 0.125);
-    float tipMaskSide = 1.0 - smoothstep(0.45, 1.15, length(dTipSide));
+    float kohakuTipMask = 1.0 - smoothstep(0.45, 1.15, length(dTipSide));
+
+    float cissneiWristMask = smoothstep(0.635, 0.715, uv.x)
+                           * smoothstep(0.39, 0.44, uv.y)
+                           * (1.0 - smoothstep(0.585, 0.635, uv.y));
+    float handMaskSide = uSideDir > 0.0 ? kohakuHandMask : cissneiWristMask;
+    float tipMaskSide = uSideDir > 0.0 ? kohakuTipMask : cissneiWristMask * smoothstep(0.71, 0.80, uv.x);
 
     // Seat 2 (Tsukiyo front seat): SURGICAL arm-only mask strictly isolating her right forearm & hand
     // (cuts cleanly inside the gap u <= 0.345 BEFORE her obi/bodice and above her flared white skirt!)
@@ -249,31 +258,45 @@ const live2dDiscardVertex = /* glsl */ `
     float handMask = mix(handMaskFront, handMaskSide, uSideSeat);
     float tipMask = mix(tipMaskFront, tipMaskSide, uSideSeat);
 
-    // Seat 2 (front-facing): lift & extend ONLY her right forearm & hand cleanly OVER her standing wall
-    // toward the river while her entire torso, obi, white skirt & hair stay behind the table rim!
-    float pluckYFront = (0.036 * handMaskFront + 0.052 * tipMaskFront) * uSize.y * uPluck;
-    float liftYFront = (0.046 * handMaskFront + 0.068 * tipMaskFront) * uSize.y * (0.45 + 0.55 * uPush) + pluckYFront;
-    float pushZFront = (0.105 * handMaskFront + 0.165 * tipMaskFront) * uSize.y * uPush;
-    float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush + (0.048 * handMaskFront + 0.034 * tipMaskFront) * uSize.x * uPluck;
-    float dropYFront = -0.016 * uSize.y * uDrop * tipMaskFront;
+    if (uSideSeat > 0.5 && uSideDir < 0.0) {
+      // Seat 3 (Cissnei): Hips & thighs stay 100% planted in her chair while her upper torso leans naturally
+      // forward-right from the waist (+7.5 deg) toward the table and her outer right wrist taps gently downward
+      // over the top edge of the standing tiles onto the felt (zero chest/shoulder warp, zero dogleg Z-kink)!
+      vec2 wristP = (vec2(0.635, 0.510) - 0.5) * uSize;
+      float wristAngle = (-0.095 * uDrop - 0.025 * uPush + 0.08 * uPluck) * cissneiWristMask;
+      p = rotateAround(p, wristP, wristAngle);
+      p.x += (0.038 * uPush + 0.012 * uPluck) * uSize.x * cissneiWristMask;
+      p.y += (-0.006 * uDrop + 0.018 * uPluck) * uSize.y * cissneiWristMask;
+      pos.z += (0.42 + 0.28 * uPush) * cissneiWristMask;
 
-    // Side seats (Seat 1 Kohaku extends -X; Seat 3 Cissnei extends +X) cleanly ABOVE their standing tiles!
-    float pluckYSide = (0.022 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPluck;
-    float liftYSide = (0.024 * handMaskSide + 0.014 * tipMaskSide) * uSize.y + pluckYSide;
-    float dropYSide = -(0.014 * tipMaskSide) * uSize.y * uDrop;
-    float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
-    float pushZSide = (0.048 * handMaskSide + 0.032 * tipMaskSide) * uSize.y * uPush + 0.025 * handMaskSide * uSize.y * uPluck;
+      vec2 waistCissnei = (vec2(0.40, 0.20) - 0.5) * uSize;
+      float mWaist = smoothstep(0.16, 0.48, uv.y);
+      float waistAngle = -(0.075 * uPush + 0.035 * uPluck) * mWaist;
+      p = rotateAround(p, waistCissnei, waistAngle);
+    } else {
+      // Seat 2 (front-facing) & Seat 1 (Kohaku right-side):
+      float pluckYFront = (0.036 * handMaskFront + 0.052 * tipMaskFront) * uSize.y * uPluck;
+      float liftYFront = (0.046 * handMaskFront + 0.068 * tipMaskFront) * uSize.y * (0.45 + 0.55 * uPush) + pluckYFront;
+      float pushZFront = (0.105 * handMaskFront + 0.165 * tipMaskFront) * uSize.y * uPush;
+      float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush + (0.048 * handMaskFront + 0.034 * tipMaskFront) * uSize.x * uPluck;
+      float dropYFront = -0.016 * uSize.y * uDrop * tipMaskFront;
 
-    float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
-    float pushZ = mix(pushZFront, pushZSide, uSideSeat);
-    float shiftX = mix(inwardXFront, extendXSide, uSideSeat);
+      float pluckYSide = (0.022 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPluck;
+      float liftYSide = (0.024 * handMaskSide + 0.014 * tipMaskSide) * uSize.y + pluckYSide;
+      float dropYSide = -(0.014 * tipMaskSide) * uSize.y * uDrop;
+      float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
+      float pushZSide = (0.048 * handMaskSide + 0.032 * tipMaskSide) * uSize.y * uPush + 0.025 * handMaskSide * uSize.y * uPluck;
 
-    // Slight foreshortening scale-up around hand center as arm thrusts toward the table
-    vec2 handCenterP = (uHandTip - 0.5) * uSize;
-    p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * mix(0.65, 0.35, uSideSeat)), tipMask * 0.85);
-    p.x += shiftX;
-    p.y += liftY;
-    pos.z += mix(0.16 * handMaskFront + 0.30 * tipMaskFront, 0.42 * handMaskSide + 0.30 * tipMaskSide, uSideSeat) + pushZ;
+      float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
+      float pushZ = mix(pushZFront, pushZSide, uSideSeat);
+      float shiftX = mix(inwardXFront, extendXSide, uSideSeat);
+
+      vec2 handCenterP = (uHandTip - 0.5) * uSize;
+      p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * mix(0.65, 0.35, uSideSeat)), tipMask * 0.85);
+      p.x += shiftX;
+      p.y += liftY;
+      pos.z += mix(0.16 * handMaskFront + 0.30 * tipMaskFront, 0.42 * handMaskSide + 0.30 * tipMaskSide, uSideSeat) + pushZ;
+    }
 
     // Gentle head nod following her tile push
     float headMask = smoothstep(uNeck.y - 0.035, uNeck.y + 0.055, uv.y);
@@ -1425,27 +1448,27 @@ export async function createLive2DPuppet(seat, options = {}) {
         state.onDiscardDone = null;
         cb?.();
       } else if (state.discardDrawn) {
-        // Mode A: 摸切 (剛入章牌) — quick, direct pick from her right-hand draw end & crisp forward release at 0.42s
-        discardStand = MathUtils.smoothstep(d, 0.0, 0.15) * (1.0 - MathUtils.smoothstep(d, 0.58, dur));
-        discardAlpha = MathUtils.smoothstep(d, 0.03, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.62, dur - 0.05));
-        discardPush = MathUtils.smoothstep(d, 0.12, 0.39) * (1.0 - MathUtils.smoothstep(d, 0.48, 0.74));
-        discardDrop = MathUtils.smoothstep(d, 0.24, 0.43) * (1.0 - MathUtils.smoothstep(d, 0.50, 0.72));
-        discardNod = discardStand * 0.13 + discardPush * 0.28;
-        discardTilt = discardStand * 0.025 - discardPush * 0.02;
+        // Mode A: 摸切 (剛入章牌) — crisp 55ms pose entry (no 4-arm ghost fade!), direct reach & downward wrist tap at 0.38s
+        discardStand = MathUtils.smoothstep(d, 0.0, 0.14) * (1.0 - MathUtils.smoothstep(d, 0.56, dur));
+        discardAlpha = MathUtils.smoothstep(d, 0.0, 0.055) * (1.0 - MathUtils.smoothstep(d, dur - 0.08, dur));
+        discardPush = MathUtils.smoothstep(d, 0.06, 0.34) * (1.0 - MathUtils.smoothstep(d, 0.46, 0.74));
+        discardDrop = MathUtils.smoothstep(d, 0.22, 0.41) * (1.0 - MathUtils.smoothstep(d, 0.48, 0.70));
+        discardNod = discardStand * 0.10 + discardPush * 0.20;
+        discardTilt = discardStand * 0.02 - discardPush * 0.02;
         if (state.discardReach) {
           discardCall = 0.80 * MathUtils.smoothstep(d, 0.02, 0.12) * (1.0 - MathUtils.smoothstep(d, 0.56, 0.80));
         }
       } else {
-        // Mode B: 手切 (手牌內牌) — Beat 1 (0..0.28s): reach inward & pluck tile HIGH UP out of rack; Beat 2 (0.28..0.58s): arc over tiles & drop onto river at 0.52s
-        discardStand = MathUtils.smoothstep(d, 0.0, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.74, dur));
-        discardAlpha = MathUtils.smoothstep(d, 0.03, 0.13) * (1.0 - MathUtils.smoothstep(d, 0.78, dur - 0.05));
-        discardInspect = MathUtils.smoothstep(d, 0.02, 0.18) * (1.0 - MathUtils.smoothstep(d, 0.34, 0.58));
+        // Mode B: 手切 (手牌內牌) — crisp 55ms pose entry, Beat 1: pluck from interior rack; Beat 2: wrist tap onto river at 0.48s
+        discardStand = MathUtils.smoothstep(d, 0.0, 0.16) * (1.0 - MathUtils.smoothstep(d, 0.70, dur));
+        discardAlpha = MathUtils.smoothstep(d, 0.0, 0.055) * (1.0 - MathUtils.smoothstep(d, dur - 0.08, dur));
+        discardInspect = MathUtils.smoothstep(d, 0.01, 0.17) * (1.0 - MathUtils.smoothstep(d, 0.32, 0.54));
         const pluckScale = (!state.discardDrawn && discardHandMap) ? 0.36 : 1.0;
-        discardPluck = pluckScale * MathUtils.smoothstep(d, 0.06, 0.25) * (1.0 - MathUtils.smoothstep(d, 0.38, 0.60));
-        discardPush = MathUtils.smoothstep(d, 0.22, 0.50) * (1.0 - MathUtils.smoothstep(d, 0.60, 0.88));
-        discardDrop = MathUtils.smoothstep(d, 0.36, 0.54) * (1.0 - MathUtils.smoothstep(d, 0.62, 0.84));
-        discardNod = discardInspect * 0.26 + discardStand * 0.14 + discardPush * 0.30;
-        discardTilt = -discardInspect * 0.055 + discardStand * 0.03 - discardPush * 0.025;
+        discardPluck = pluckScale * MathUtils.smoothstep(d, 0.04, 0.22) * (1.0 - MathUtils.smoothstep(d, 0.36, 0.56));
+        discardPush = MathUtils.smoothstep(d, 0.18, 0.46) * (1.0 - MathUtils.smoothstep(d, 0.58, 0.86));
+        discardDrop = MathUtils.smoothstep(d, 0.34, 0.51) * (1.0 - MathUtils.smoothstep(d, 0.60, 0.82));
+        discardNod = discardInspect * 0.24 + discardStand * 0.10 + discardPush * 0.22;
+        discardTilt = -discardInspect * 0.045 + discardStand * 0.02 - discardPush * 0.02;
         if (state.discardReach) {
           discardCall = 0.80 * MathUtils.smoothstep(d, 0.04, 0.16) * (1.0 - MathUtils.smoothstep(d, 0.68, 0.94));
         }
@@ -1676,13 +1699,13 @@ export async function createLive2DPuppet(seat, options = {}) {
 
     const effectiveBlink = blinkVal * (1.0 - state.happyWeight);
 
-    // Layer crossfade opacities (Seated / Wave / Discard / Meld / Celebrate)
-    const waveAlpha = hasWavePose ? MathUtils.smoothstep(waveArm, 0.05, 0.28) : 0;
+    // Layer crossfade opacities (energy-preserving sqrt blend prevents 25% see-through body dip!)
+    const waveAlpha = hasWavePose ? MathUtils.smoothstep(waveArm, 0.05, 0.22) : 0;
     const activePose = Math.max(hasPoses ? Math.max(discardAlpha, meldAlpha) : 0, waveAlpha);
-    const seatedOpacity = Math.max(0, (1.0 - activePose) * (1.0 - (hasPoses ? celebAlpha : 0)));
-    const waveOpacity = hasWavePose ? waveAlpha * (1.0 - celebAlpha) * (1.0 - discardAlpha) * (1.0 - meldAlpha) : 0;
-    const discardOpacity = hasPoses ? discardAlpha * (1.0 - celebAlpha) * (1.0 - meldAlpha) : 0;
-    const meldOpacity = hasPoses ? meldAlpha * (1.0 - celebAlpha) : 0;
+    const seatedOpacity = Math.max(0, Math.sqrt(Math.max(0, 1.0 - activePose)) * (1.0 - (hasPoses ? celebAlpha : 0)));
+    const waveOpacity = hasWavePose ? Math.sqrt(waveAlpha) * (1.0 - celebAlpha) * (1.0 - discardAlpha) * (1.0 - meldAlpha) : 0;
+    const discardOpacity = hasPoses ? Math.sqrt(discardAlpha) * (1.0 - celebAlpha) * (1.0 - meldAlpha) : 0;
+    const meldOpacity = hasPoses ? Math.sqrt(meldAlpha) * (1.0 - celebAlpha) : 0;
     const celebAirOpacity = hasPoses ? celebAlpha * celebAirMix : 0;
     const celebStandOpacity = hasCelebrateStand ? celebAlpha * celebStandMix : 0;
     const celebTotalOpacity = Math.max(celebAirOpacity, celebStandOpacity);
@@ -1708,17 +1731,29 @@ export async function createLive2DPuppet(seat, options = {}) {
       const toLocalX = (wx, wz) => wx * cosY - wz * sinY;
       const toLocalZ = (wx, wz) => wx * sinY + wz * cosY;
 
-      // Side-Seat Dual Discard (Seat 1 Kohaku: dir=+1, drawn tile at -Z top-right; Seat 3 Cissnei: dir=-1, drawn tile at +Z bottom-left foreground!):
-      //   - 摸切 (discardDrawn=true): shifts directly to her right-hand outer drawn-tile slot (-dir * 1.32 along Z) & pushes straight onto river!
-      //   - 手切 (discardDrawn=false): shifts inward to interior hand slot along rack, plucks HIGH OVER standing tiles (+0.88), and arcs onto river!
-      const baseClearLift = isRightSeat ? 0.28 : 0.36;
-      const dLiftY = discardStand * baseClearLift + discardPluck * (isPreview ? 0.10 : 0.14);
-      const dWorldX = -dir * (discardPush * (isPreview ? 0.22 : 0.48) + discardInspect * (isPreview ? 0.08 : 0.16));
-      const drawnSlotZ = -dir * (isPreview ? 0.32 : 1.32);
-      const innerSlotZ = dir * MathUtils.lerp(isPreview ? 0.38 : 1.65, isPreview ? 0.06 : 0.15, state.discardCutRatio);
-      const dWorldZ = state.discardDrawn
-        ? drawnSlotZ * discardStand * (1.0 - 0.32 * discardPush)
-        : innerSlotZ * discardInspect - dir * discardPush * 0.22;
+      // Side-Seat Dual Discard:
+      //   - Seat 3 (Cissnei, isLeftSeat): KEEP HIPS SEATED IN CHAIR (no 1.5m chair-slide or 0.5m levitation!);
+      //     her waist-lean vertex shader leans her upper torso forward over the wall while rig adds only a subtle
+      //     natural seated weight-shift (+0.22 Z toward foreground draw end on 摸切, -0.26 Z toward inner rack on 手切)!
+      //   - Seat 1 (Kohaku, isRightSeat): existing calibrated right-seat motion.
+      let dLiftY, dWorldX, dWorldZ;
+      if (!isRightSeat) {
+        dLiftY = discardStand * 0.12 + discardPluck * 0.08;
+        dWorldX = discardPush * (isPreview ? 0.16 : 0.36) + discardInspect * 0.10;
+        const cissneiDrawZ = isPreview ? 0.14 : 0.26;
+        const cissneiInnerZ = -MathUtils.lerp(isPreview ? 0.18 : 0.30, 0.08, state.discardCutRatio);
+        dWorldZ = state.discardDrawn
+          ? cissneiDrawZ * discardStand * (1.0 - 0.25 * discardPush)
+          : cissneiInnerZ * discardInspect + discardPush * 0.06;
+      } else {
+        dLiftY = discardStand * 0.28 + discardPluck * (isPreview ? 0.10 : 0.14);
+        dWorldX = -dir * (discardPush * (isPreview ? 0.22 : 0.48) + discardInspect * (isPreview ? 0.08 : 0.16));
+        const drawnSlotZ = -dir * (isPreview ? 0.32 : 1.32);
+        const innerSlotZ = dir * MathUtils.lerp(isPreview ? 0.38 : 1.65, isPreview ? 0.06 : 0.15, state.discardCutRatio);
+        dWorldZ = state.discardDrawn
+          ? drawnSlotZ * discardStand * (1.0 - 0.32 * discardPush)
+          : innerSlotZ * discardInspect - dir * discardPush * 0.22;
+      }
 
       // Side-Seat Meld (吃/碰/槓): reach OVER the standing wall onto the felt (+X for Seat 3, -X for Seat 1)
       // to gather the tiles, then keep her hand OVER her meld rail on the felt while pulling decisively along Z
@@ -1892,6 +1927,21 @@ export async function createLive2DPuppet(seat, options = {}) {
       let px = (activeHandTip[0] - 0.5) * width;
       let py = (activeHandTip[1] - 0.5) * height;
       if (isSideSeat) {
+        if (!isRightSeat) {
+          // Exact 1:1 analytical match to Seat 3 Cissnei's wrist-tap + seated waist-lean vertex shader!
+          const rot2d = (x, y, cx, cy, a) => {
+            const c = Math.cos(a), s = Math.sin(a), dx = x - cx, dy = y - cy;
+            return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+          };
+          const wristAngle = -0.095 * uDrop - 0.025 * uPush + 0.08 * uPluck;
+          [px, py] = rot2d(px, py, (0.635 - 0.5) * width, (0.510 - 0.5) * height, wristAngle);
+          px += (0.038 * uPush + 0.012 * uPluck) * width;
+          py += (-0.006 * uDrop + 0.018 * uPluck) * height;
+          const waistAngle = -(0.075 * uPush + 0.035 * uPluck);
+          [px, py] = rot2d(px, py, (0.40 - 0.5) * width, (0.20 - 0.5) * height, waistAngle);
+          const pz = 0.48 + 0.28 * uPush + 0.14;
+          return rig.localToWorld(new Vector3(px, py + height * 0.5 - 0.16, pz));
+        }
         const liftYSide = (0.024 + 0.014) * height + (0.022 + 0.030) * height * uPluck;
         const dropYSide = -0.014 * height * uDrop;
         const extendXSide = -sideDirVal * (0.052 + 0.036) * width * uPush;
@@ -1991,7 +2041,7 @@ export async function createLive2DPuppet(seat, options = {}) {
     update,
     handWorldPosition,
     heldTileWorldPosition,
-    discardHoldSeconds: () => (state.discardDrawn ? 0.42 : 0.52),
+    discardHoldSeconds: () => (state.discardDrawn ? 0.38 : 0.48),
     discardProgress: () => state.discardTimer >= 0 ? state.discardTimer : -1,
     isDiscarding: () => state.discardTimer >= 0,
     isMelding: () => state.meldTimer >= 0,
