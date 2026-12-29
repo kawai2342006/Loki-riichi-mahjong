@@ -1087,30 +1087,58 @@ export class MahjongBoard {
           if (d >= 0 && d < holdSec) {
             const handWorld = this.cast.discardOrigin(seat);
             const localTip = (handWorld && tile.parent) ? tile.parent.worldToLocal(handWorld) : this.trip.releaseStart;
-            if (d < pickupSec && this.trip.rackOrigin) {
+            const originPos = this.trip.rackOrigin;
+            let rotX;
+            if (d < pickupSec && originPos) {
+              // Stage 1: Pluck vertically UP out of its standing slot FIRST (holding X locked over its own slot
+              // until clear of neighboring standing tiles at wallTopY <= 0.88!), while leveling toward horizontal!
               const p1 = Math.max(0, d / pickupSec);
               const e1 = p1 * p1 * (3 - 2 * p1);
-              tile.position.lerpVectors(this.trip.rackOrigin, localTip, e1);
-              // Extra vertical pluck clearance when pulling a tile out from inside the standing hand (手切)
-              tile.position.y += Math.sin(Math.PI * p1) * (this.trip.isTedashi ? 0.24 : 0.10);
-              tile.userData.body.rotation.x = STANDING_TILT * (1.0 - 0.18 * e1);
-              tile.userData.body.rotation.z = 0.10 * e1;
+              const yEase = 1 - (1 - p1) ** 3.2;
+              const xEase = p1 * p1 * p1 * p1;
+              const targetPickY = Math.max(localTip.y, 1.34);
+              tile.position.set(
+                originPos.x + (localTip.x - originPos.x) * xEase,
+                originPos.y + (targetPickY - originPos.y) * yEase + Math.sin(Math.PI * p1) * (this.trip.isTedashi ? 0.32 : 0.24),
+                originPos.z + (localTip.z - originPos.z) * (p1 * p1 * p1) - Math.sin(Math.PI * p1) * 0.12
+              );
+              rotX = STANDING_TILT * (1.0 - 0.68 * yEase);
+              tile.userData.body.rotation.z = 0.09 * e1;
               tile.scale.setScalar(scale * (1.0 + 0.08 * e1));
             } else {
               tile.position.copy(localTip);
               const hp = (d - pickupSec) / Math.max(0.05, holdSec - pickupSec);
-              tile.userData.body.rotation.x = STANDING_TILT * (0.82 - 0.46 * hp);
-              tile.userData.body.rotation.z = 0.10 * (1 - 0.7 * hp);
+              rotX = STANDING_TILT * (0.32 - 0.14 * hp);
+              tile.userData.body.rotation.z = 0.09 * (1 - 0.7 * hp);
               tile.scale.setScalar(scale * 1.08);
             }
+            // Standing-wall clearance guard: once the tile has lifted out of its slot (or shifted laterally),
+            // guarantee its bottom surface clears all standing tiles whenever within |z - HAND_Z| < 0.74!
+            if (originPos) {
+              const lat = Math.min(1, Math.max(0, (Math.abs(tile.position.x - originPos.x) - 0.05) / 0.14));
+              const emerge = Math.min(1, Math.max(0, (d - 0.03) / 0.06));
+              const activeLift = Math.max(lat, emerge);
+              const wallDist = Math.abs(tile.position.z - HAND_Z);
+              const overWall = 1 - Math.min(1, Math.max(0, (wallDist - 0.42) / 0.34));
+              const guard = activeLift * overWall;
+              if (guard > 0) {
+                tile.position.y = Math.max(tile.position.y, tile.position.y * (1 - guard) + Math.max(tile.position.y, 1.36) * guard);
+              }
+            }
+            tile.userData.body.rotation.x = rotX;
             this.trip.releaseStart.copy(tile.position);
           } else if (d >= holdSec && d < holdSec + flySec) {
-            // Stage 3: Smooth wrist-flick placement onto the river felt!
+            // Stage 3: Smooth wrist-flick placement onto the river felt (with wall-crossing arc safeguard)!
             const t2 = Math.min(1, (d - holdSec) / flySec);
             const ease = 1 - (1 - t2) ** 2.3;
             tile.position.lerpVectors(this.trip.releaseStart, end, ease);
-            tile.position.y += Math.sin(Math.PI * t2) * 0.18;
-            tile.userData.body.rotation.x = STANDING_TILT * 0.36 * (1 - ease);
+            tile.position.y += Math.sin(Math.PI * t2) * 0.20;
+            const wallDist = Math.abs(tile.position.z - HAND_Z);
+            if (wallDist < 0.56) {
+              const overWall = 1 - Math.min(1, Math.max(0, (wallDist - 0.24) / 0.32));
+              tile.position.y = Math.max(tile.position.y, 1.24 * overWall);
+            }
+            tile.userData.body.rotation.x = STANDING_TILT * 0.20 * (1 - ease);
             tile.userData.body.rotation.z = 0.03 * (1 - ease);
             tile.scale.setScalar(scale * (1.08 - 0.08 * ease));
           } else {

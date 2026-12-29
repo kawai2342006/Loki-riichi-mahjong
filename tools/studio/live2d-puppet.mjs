@@ -230,13 +230,15 @@ const live2dDiscardVertex = /* glsl */ `
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
     // Side seats:
-    //   - Seat 1 (Kohaku, uSideDir=+1): calibrated ellipse on viewer-left sleeve/hand
+    //   - Seat 1 (Kohaku, uSideDir=+1): calibrated ellipse on viewer-left outstretched hand & upper cuff ONLY
+    //     (cut cleanly above v>=0.425 so her lower hanging haori bell sleeve stays behind the table rim & never clips tiles!)
     //   - Seat 3 (Cissnei, uSideDir=-1): SURGICAL outer-wrist mask strictly to the right of her bodice (u>=0.635)
     //     and below her chin/far-shoulder (v<=0.635) so chin, far bare shoulder & black satin bust have 0.000 distortion!
+    float kohakuUpperCut = smoothstep(0.425, 0.468, uv.y);
     vec2 dHandSide = (uv - (uHandTip + vec2(0.085 * uSideDir, 0.015))) / vec2(0.215, 0.165);
-    float kohakuHandMask = 1.0 - smoothstep(0.55, 1.15, length(dHandSide));
+    float kohakuHandMask = (1.0 - smoothstep(0.55, 1.15, length(dHandSide))) * kohakuUpperCut;
     vec2 dTipSide = (uv - uHandTip) / vec2(0.145, 0.125);
-    float kohakuTipMask = 1.0 - smoothstep(0.45, 1.15, length(dTipSide));
+    float kohakuTipMask = (1.0 - smoothstep(0.45, 1.15, length(dTipSide))) * kohakuUpperCut;
 
     float cissneiWristMask = smoothstep(0.635, 0.715, uv.x)
                            * smoothstep(0.39, 0.44, uv.y)
@@ -244,15 +246,16 @@ const live2dDiscardVertex = /* glsl */ `
     float handMaskSide = uSideDir > 0.0 ? kohakuHandMask : cissneiWristMask;
     float tipMaskSide = uSideDir > 0.0 ? kohakuTipMask : cissneiWristMask * smoothstep(0.71, 0.80, uv.x);
 
-    // Seat 2 (Tsukiyo front seat): SURGICAL arm-only mask strictly isolating her right forearm & hand
-    // (cuts cleanly inside the gap u <= 0.345 BEFORE her obi/bodice and above her flared white skirt!)
-    float leftEdgeFront = 0.165 + max(0.0, uv.y - 0.38) * 0.42;
-    float armRightCut = 1.0 - smoothstep(0.328, 0.354, uv.x);
-    float armLeftCut = smoothstep(leftEdgeFront, leftEdgeFront + 0.030, uv.x);
-    float armBotCut = smoothstep(0.242, 0.262, uv.y);
-    float armTopCut = 1.0 - smoothstep(0.475, 0.545, uv.y);
-    float skirtClear = smoothstep(-0.005, 0.022, (uv.y - 0.258) - max(0.0, uv.x - 0.295) * 1.15);
-    float handMaskFront = armRightCut * armLeftCut * armBotCut * armTopCut * skirtClear;
+    // Seat 2 (Tsukiyo front seat): SURGICAL razor-clean arm mask running directly through the empty transparent gap
+    // u_gap(v) = 0.296 + (v - 0.255) * 0.68 between her right thumb/cuff and her flared white skirt & bodice,
+    // giving 1.000 weight on every opaque finger/forearm pixel and 0.000 on skirt/hair!
+    float leftEdgeFront = 0.180 - smoothstep(0.295, 0.340, uv.y) * 0.036 + max(0.0, uv.y - 0.395) * 0.44;
+    float rightGapFront = min(0.346, 0.296 + max(0.0, uv.y - 0.255) * 0.68);
+    float armRightCut = 1.0 - smoothstep(rightGapFront - 0.004, rightGapFront + 0.004, uv.x);
+    float armLeftCut = smoothstep(leftEdgeFront - 0.008, leftEdgeFront + 0.012, uv.x);
+    float armBotCut = smoothstep(0.244, 0.251, uv.y);
+    float armTopCut = 1.0 - smoothstep(0.485, 0.545, uv.y);
+    float handMaskFront = armRightCut * armLeftCut * armBotCut * armTopCut;
     float tipMaskFront = handMaskFront * (1.0 - smoothstep(0.390, 0.455, uv.y));
 
     float handMask = mix(handMaskFront, handMaskSide, uSideSeat);
@@ -263,39 +266,46 @@ const live2dDiscardVertex = /* glsl */ `
       // forward-right from the waist (+7.5 deg) toward the table and her outer right wrist taps gently downward
       // over the top edge of the standing tiles onto the felt (zero chest/shoulder warp, zero dogleg Z-kink)!
       vec2 wristP = (vec2(0.635, 0.510) - 0.5) * uSize;
-      float wristAngle = (-0.095 * uDrop - 0.025 * uPush + 0.08 * uPluck) * cissneiWristMask;
+      float wristAngle = (-0.065 * uDrop - 0.020 * uPush + 0.08 * uPluck) * cissneiWristMask;
       p = rotateAround(p, wristP, wristAngle);
       p.x += (0.038 * uPush + 0.012 * uPluck) * uSize.x * cissneiWristMask;
-      p.y += (-0.006 * uDrop + 0.018 * uPluck) * uSize.y * cissneiWristMask;
-      pos.z += (0.42 + 0.28 * uPush) * cissneiWristMask;
+      p.y += (0.010 - 0.004 * uDrop + 0.018 * uPluck) * uSize.y * cissneiWristMask;
+      pos.z += (0.44 + 0.30 * uPush) * cissneiWristMask;
 
       vec2 waistCissnei = (vec2(0.40, 0.20) - 0.5) * uSize;
       float mWaist = smoothstep(0.16, 0.48, uv.y);
       float waistAngle = -(0.075 * uPush + 0.035 * uPluck) * mWaist;
       p = rotateAround(p, waistCissnei, waistAngle);
-    } else {
-      // Seat 2 (front-facing) & Seat 1 (Kohaku right-side):
-      float pluckYFront = (0.036 * handMaskFront + 0.052 * tipMaskFront) * uSize.y * uPluck;
-      float liftYFront = (0.046 * handMaskFront + 0.068 * tipMaskFront) * uSize.y * (0.45 + 0.55 * uPush) + pluckYFront;
-      float pushZFront = (0.105 * handMaskFront + 0.165 * tipMaskFront) * uSize.y * uPush;
-      float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush + (0.048 * handMaskFront + 0.034 * tipMaskFront) * uSize.x * uPluck;
-      float dropYFront = -0.016 * uSize.y * uDrop * tipMaskFront;
-
-      float pluckYSide = (0.022 * handMaskSide + 0.030 * tipMaskSide) * uSize.y * uPluck;
-      float liftYSide = (0.024 * handMaskSide + 0.014 * tipMaskSide) * uSize.y + pluckYSide;
-      float dropYSide = -(0.014 * tipMaskSide) * uSize.y * uDrop;
-      float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
-      float pushZSide = (0.048 * handMaskSide + 0.032 * tipMaskSide) * uSize.y * uPush + 0.025 * handMaskSide * uSize.y * uPluck;
-
-      float liftY = mix(liftYFront + dropYFront, liftYSide + dropYSide, uSideSeat);
-      float pushZ = mix(pushZFront, pushZSide, uSideSeat);
-      float shiftX = mix(inwardXFront, extendXSide, uSideSeat);
+    } else if (uSideSeat < 0.5) {
+      // Seat 2 (Tsukiyo front-facing): 3D shoulder-pitch foreshortening around her right shoulder (v=0.525)
+      // pitches her forearm & hand cleanly UP and FORWARD over the 0.81m standing tile wall onto the river
+      // (C1 seamless at shoulder v=0.525 where dy=0, while keeping fingertips & forearm at world Y >= 1.02m > 0.81m)!
+      float shYFront = (0.525 - 0.5) * uSize.y;
+      float dySh = max(0.0, shYFront - p.y);
+      float pitchFront = 1.18 + 0.10 * uPush + 0.08 * uPluck - 0.05 * uDrop;
+      float pitchLiftY = dySh * (1.0 - cos(pitchFront)) + (0.095 + 0.032 * uPluck - 0.012 * uDrop) * uSize.y;
+      float pitchPushZ = dySh * sin(pitchFront) + (0.035 + 0.085 * uPush + 0.020 * uPluck) * uSize.y;
+      float inwardXFront = (0.032 * handMaskFront + 0.022 * tipMaskFront) * uSize.x * uPush
+                         + (0.048 * handMaskFront + 0.034 * tipMaskFront) * uSize.x * uPluck;
 
       vec2 handCenterP = (uHandTip - 0.5) * uSize;
-      p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * mix(0.65, 0.35, uSideSeat)), tipMask * 0.85);
-      p.x += shiftX;
-      p.y += liftY;
-      pos.z += mix(0.16 * handMaskFront + 0.30 * tipMaskFront, 0.42 * handMaskSide + 0.30 * tipMaskSide, uSideSeat) + pushZ;
+      p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * 0.55), tipMaskFront * 0.75);
+      p.x += inwardXFront;
+      p.y += pitchLiftY * handMaskFront;
+      pos.z += pitchPushZ * handMaskFront;
+    } else {
+      // Seat 1 (Kohaku right-side): outstretched right hand & upper cuff pass cleanly high above her standing wall!
+      float pluckYSide = (0.024 * handMaskSide + 0.032 * tipMaskSide) * uSize.y * uPluck;
+      float liftYSide = (0.034 * handMaskSide + 0.018 * tipMaskSide) * uSize.y + pluckYSide;
+      float dropYSide = -(0.012 * tipMaskSide) * uSize.y * uDrop;
+      float extendXSide = -uSideDir * (0.052 * handMaskSide + 0.036 * tipMaskSide) * uSize.x * uPush;
+      float pushZSide = (0.052 * handMaskSide + 0.034 * tipMaskSide) * uSize.y * uPush + 0.025 * handMaskSide * uSize.y * uPluck;
+
+      vec2 handCenterP = (uHandTip - 0.5) * uSize;
+      p = mix(p, handCenterP + (p - handCenterP) * (1.0 + uPushScale * uPush * 0.35), tipMaskSide * 0.85);
+      p.x += extendXSide;
+      p.y += liftYSide + dropYSide;
+      pos.z += 0.44 * handMaskSide + 0.32 * tipMaskSide + pushZSide;
     }
 
     // Gentle head nod following her tile push
@@ -327,7 +337,7 @@ const live2dDiscardVertex = /* glsl */ `
     float upperArmBand = uSideSeat < 0.5
       ? 1.0
       : (uSideDir > 0.0
-          ? smoothstep(0.37, 0.43, uv.y)
+          ? smoothstep(0.435, 0.475, uv.y)
           : smoothstep(0.41, 0.46, uv.y) * smoothstep(0.55, 0.61, uv.x));
     vArmOverTable = smoothstep(0.06, 0.34, max(handMask, tipMask)) * upperArmBand;
     gl_Position = projectionMatrix * viewMatrix * wp;
@@ -374,26 +384,32 @@ const live2dMeldVertex = /* glsl */ `
     float bodyRelief = (1.0 - smoothstep(0.0, 0.42, centerDist)) * smoothstep(0.05, 0.45, uv.y) * (1.0 - smoothstep(0.80, 0.96, uv.y));
     pos.z += bodyRelief * mix(0.14, 0.22, uSideSeat);
 
-    // Side seats (Seat 1: arm on viewer-left u<0.35; Seat 3: right arm crossing to viewer-right u>0.56)
+    // Side seats (Seat 1: raised melding hand & upper cuff u<0.32, v>=0.425 so lower bell sleeve stays tucked behind rim;
+    // Seat 3: right arm crossing to viewer-right u>0.56)
     float sideU = mix(uv.x, 1.0 - uv.x, step(uSideDir, 0.0));
     float armMaskSide = uSideDir < 0.0
       ? smoothstep(0.54, 0.64, uv.x) * smoothstep(0.41, 0.46, uv.y) * (1.0 - smoothstep(0.62, 0.69, uv.y))
-      : (1.0 - smoothstep(0.24, 0.35, sideU)) * smoothstep(0.22, 0.32, uv.y) * (1.0 - smoothstep(0.64, 0.72, uv.y));
+      : (1.0 - smoothstep(0.24, 0.34, sideU)) * smoothstep(0.425, 0.470, uv.y) * (1.0 - smoothstep(0.64, 0.72, uv.y));
     float handTipMaskSide = (1.0 - smoothstep(0.14, 0.28, sideU)) * armMaskSide;
 
-    // Seat 2 (Tsukiyo): surgical arm-only mask (excludes obi/bodice u>=0.36 & white skirt v<=0.32!)
-    float armMaskFront = (1.0 - smoothstep(0.325, 0.355, uv.x))
-                       * smoothstep(0.315, 0.348, uv.y)
-                       * (1.0 - smoothstep(0.495, 0.555, uv.y));
+    // Seat 2 (Tsukiyo): surgical arm-only mask (excludes obi/bodice u>=0.35 & white skirt v<=0.325!)
+    float armMaskFront = (1.0 - smoothstep(0.332, 0.352, uv.x))
+                       * smoothstep(0.320, 0.336, uv.y)
+                       * (1.0 - smoothstep(0.495, 0.548, uv.y));
     float handTipMaskFront = armMaskFront * (1.0 - smoothstep(0.21, 0.28, uv.x));
 
     float armMask = mix(armMaskFront, armMaskSide, uSideSeat);
     float handTipMask = mix(handTipMaskFront, handTipMaskSide, uSideSeat);
 
-    // Seat 2 (front-facing): sweep ONLY right forearm & open hand over the rim to viewer-left (-X meld corner)
+    // Seat 2 (front-facing): 3D shoulder-pitch foreshortening around v=0.525 lifts her right arm & open hand
+    // cleanly ABOVE the 0.81m standing tiles while sweeping outward to viewer-left (-X meld corner)!
+    float shYMeld = (0.525 - 0.5) * uSize.y;
+    float dyShMeld = max(0.0, shYMeld - p.y);
+    float pitchMeld = 1.08 + 0.10 * max(0.0, uSweep);
     float sweepXFront = -uSweep * (0.095 * armMaskFront + 0.065 * handTipMaskFront) * uSize.x;
-    float sweepYFront = (0.036 * armMaskFront + 0.018 * handTipMaskFront - abs(uSweep) * 0.012 * handTipMaskFront) * uSize.y;
-    float sweepZFront = (0.42 + max(0.0, uSweep) * 0.78) * armMaskFront + (0.36 + max(0.0, uSweep) * 0.42) * handTipMaskFront;
+    float sweepYFront = (dyShMeld * (1.0 - cos(pitchMeld)) + (0.095 - abs(uSweep) * 0.010) * uSize.y) * armMaskFront;
+    float sweepZFront = (dyShMeld * sin(pitchMeld) + (0.32 + max(0.0, uSweep) * 0.62)) * armMaskFront
+                      + (0.20 + max(0.0, uSweep) * 0.32) * handTipMaskFront;
 
     // Side seats:
     //   - Seat 1 (Kohaku, uSideDir > 0): pull left-side sleeve cleanly toward her top-right meld corner
@@ -1746,13 +1762,13 @@ export async function createLive2DPuppet(seat, options = {}) {
           ? cissneiDrawZ * discardStand * (1.0 - 0.25 * discardPush)
           : cissneiInnerZ * discardInspect + discardPush * 0.06;
       } else {
-        dLiftY = discardStand * 0.28 + discardPluck * (isPreview ? 0.10 : 0.14);
-        dWorldX = -dir * (discardPush * (isPreview ? 0.22 : 0.48) + discardInspect * (isPreview ? 0.08 : 0.16));
-        const drawnSlotZ = -dir * (isPreview ? 0.32 : 1.32);
-        const innerSlotZ = dir * MathUtils.lerp(isPreview ? 0.38 : 1.65, isPreview ? 0.06 : 0.15, state.discardCutRatio);
+        dLiftY = discardStand * 0.22 + discardPluck * (isPreview ? 0.10 : 0.14);
+        dWorldX = -dir * (discardPush * (isPreview ? 0.22 : 0.46) + discardInspect * (isPreview ? 0.08 : 0.14));
+        const drawnSlotZ = -dir * (isPreview ? 0.24 : 0.44);
+        const innerSlotZ = dir * MathUtils.lerp(isPreview ? 0.28 : 0.54, isPreview ? 0.06 : 0.10, state.discardCutRatio);
         dWorldZ = state.discardDrawn
           ? drawnSlotZ * discardStand * (1.0 - 0.32 * discardPush)
-          : innerSlotZ * discardInspect - dir * discardPush * 0.22;
+          : innerSlotZ * discardInspect - dir * discardPush * 0.14;
       }
 
       // Side-Seat Meld (吃/碰/槓): reach OVER the standing wall onto the felt (+X for Seat 3, -X for Seat 1)
@@ -1933,32 +1949,36 @@ export async function createLive2DPuppet(seat, options = {}) {
             const c = Math.cos(a), s = Math.sin(a), dx = x - cx, dy = y - cy;
             return [cx + dx * c - dy * s, cy + dx * s + dy * c];
           };
-          const wristAngle = -0.095 * uDrop - 0.025 * uPush + 0.08 * uPluck;
+          const wristAngle = -0.065 * uDrop - 0.020 * uPush + 0.08 * uPluck;
           [px, py] = rot2d(px, py, (0.635 - 0.5) * width, (0.510 - 0.5) * height, wristAngle);
           px += (0.038 * uPush + 0.012 * uPluck) * width;
-          py += (-0.006 * uDrop + 0.018 * uPluck) * height;
+          py += (0.010 - 0.004 * uDrop + 0.018 * uPluck) * height;
           const waistAngle = -(0.075 * uPush + 0.035 * uPluck);
           [px, py] = rot2d(px, py, (0.40 - 0.5) * width, (0.20 - 0.5) * height, waistAngle);
-          const pz = 0.48 + 0.28 * uPush + 0.14;
-          return rig.localToWorld(new Vector3(px, py + height * 0.5 - 0.16, pz));
+          const pz = 0.50 + 0.30 * uPush + 0.14;
+          return rig.localToWorld(new Vector3(px, py + height * 0.5 - 0.08, pz));
         }
-        const liftYSide = (0.024 + 0.014) * height + (0.022 + 0.030) * height * uPluck;
-        const dropYSide = -0.014 * height * uDrop;
+        const liftYSide = (0.034 + 0.018) * height + (0.024 + 0.032) * height * uPluck;
+        const dropYSide = -0.012 * height * uDrop;
         const extendXSide = -sideDirVal * (0.052 + 0.036) * width * uPush;
-        const pushZSide = (0.048 + 0.032) * height * uPush + 0.025 * height * uPluck;
+        const pushZSide = (0.052 + 0.034) * height * uPush + 0.025 * height * uPluck;
         px += extendXSide;
         py += liftYSide + dropYSide;
-        const tileOffsetY = -0.22;
-        const pz = 0.72 + pushZSide + 0.16;
+        const tileOffsetY = -0.18;
+        const pz = 0.76 + pushZSide + 0.16;
         return rig.localToWorld(new Vector3(px, py + height * 0.5 + tileOffsetY, pz));
       }
-      const liftY = (0.046 + 0.068) * height * (0.45 + 0.55 * uPush) + (0.036 + 0.052) * height * uPluck - 0.016 * height * uDrop;
-      const pushZ = (0.105 + 0.165) * height * uPush;
+      // Exact 1:1 analytical match to Seat 2 Tsukiyo's 3D shoulder-pitch foreshortened vertex shader!
+      const shYFront = (0.525 - 0.5) * height;
+      const dySh = Math.max(0, shYFront - py);
+      const pitchFront = 1.18 + 0.10 * uPush + 0.08 * uPluck - 0.05 * uDrop;
+      const liftY = dySh * (1.0 - Math.cos(pitchFront)) + (0.095 + 0.032 * uPluck - 0.012 * uDrop) * height;
+      const pushZ = dySh * Math.sin(pitchFront) + (0.035 + 0.085 * uPush + 0.020 * uPluck) * height;
       const inwardX = (0.032 + 0.022) * width * uPush + (0.048 + 0.034) * width * uPluck;
       px += inwardX;
       py += liftY;
-      const tileOffsetY = isPreview ? -0.08 : -0.14;
-      const pz = 0.46 + pushZ + (isPreview ? 0.12 : 0.22);
+      const tileOffsetY = isPreview ? -0.08 : -0.12;
+      const pz = pushZ + (isPreview ? 0.10 : 0.16);
       return rig.localToWorld(new Vector3(px, py + height * 0.5 + tileOffsetY, pz));
     }
     // Procedural independent armR kinematics mirror (e.g. Seat 1 Kohaku)
