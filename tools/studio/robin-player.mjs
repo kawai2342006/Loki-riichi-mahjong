@@ -146,6 +146,7 @@ export function createRobin(gltf, preview = false, seat = 2) {
     delay = wait;
     idle.stop();
     mixer.update(0);
+    seated?.apply(key, action?.time ?? 0, action?.getClip().duration ?? 1);
   }
   function stepMixer(dt, reduced) {
     if (reduced) {
@@ -230,7 +231,7 @@ export function createRobin(gltf, preview = false, seat = 2) {
       play("Celebrate", cb);
     },
     heldTileWorldPosition: () => grip.getWorldPosition(new Vector3()),
-    discardProgress: () => (key === "Discard" || key === "Reach" ? action.time : -1),
+    discardProgress: () => (key === "Discard" || key === "Reach" ? action.time / (action.timeScale || 1) : -1),
     isCelebrating: () => key === "Celebrate" && delay <= 0,
     rise: () =>
       key === "Celebrate"
